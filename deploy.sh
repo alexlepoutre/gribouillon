@@ -24,5 +24,6 @@ docker compose exec -T php chown -R www-data:www-data var
 docker compose exec -T -u www-data php php bin/console cache:clear
 docker compose restart nginx >/dev/null
 
-code=$(curl -s -o /dev/null -w '%{http_code}' https://gribouillon.fr/login)
+# --resolve : le serveur ne peut pas joindre sa propre IP publique (hairpin NAT)
+code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' --resolve gribouillon.fr:443:127.0.0.1 https://gribouillon.fr/login || true)
 [ "$code" = 200 ] && echo "✓ Déployé ($(git log -1 --format='%h %s'))" || { echo "✗ /login répond $code"; exit 1; }
