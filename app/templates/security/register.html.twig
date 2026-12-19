@@ -123,6 +123,10 @@
             {{ form_widget(form.plainPassword.second) }}
             {{ form_errors(form.plainPassword) }}
         </div>
+        <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1rem;">
+            En créant un compte, vous acceptez les <a href="{{ path('app_terms') }}" style="color: var(--primary);">conditions d’utilisation</a>
+            et la <a href="{{ path('app_privacy') }}" style="color: var(--primary);">politique de confidentialité</a>.
+        </p>
         <button class="btn btn-primary btn-full" type="submit">Créer mon compte</button>
         {{ form_end(form) }}
 

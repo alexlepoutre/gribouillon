@@ -1,0 +1,53 @@
+{% extends 'legal/layout.html.twig' %}
+
+{% block title %}Politique de confidentialité - Gribouillon{% endblock %}
+
+{% block legal_content %}
+    <h1>Politique de confidentialité</h1>
+    <p class="updated">Dernière mise à jour : 19 décembre 2026</p>
+
+    <p>Gribouillon (site gribouillon.fr et applications iOS / Android) permet de créer des notes,
+    des tableaux blancs et des checklists, et de les partager. Cette page explique quelles données
+    sont traitées, pourquoi, et quels sont vos droits. Le responsable du traitement est l’éditeur
+    indiqué dans les <a href="{{ path('app_legal_notice') }}">mentions légales</a>.</p>
+
+    <h2>Données collectées</h2>
+    <ul>
+        <li><strong>Compte</strong> : adresse email, nom affiché, mot de passe (stocké uniquement sous forme chiffrée irréversible), dates d’inscription et de dernière connexion.</li>
+        <li><strong>Contenus</strong> : les notes, dessins et checklists que vous créez, ainsi que le prénom saisi lorsque vous participez à une checklist partagée.</li>
+        <li><strong>Partages</strong> : adresses email des personnes que vous invitez sur une note.</li>
+        <li><strong>Données techniques</strong> : journaux serveur (adresse IP, date, page demandée) conservés pour la sécurité et le diagnostic.</li>
+    </ul>
+
+    <h2>Finalités et bases légales</h2>
+    <ul>
+        <li>Fournir le service (compte, enregistrement et synchronisation des contenus, partages, invitations) — <em>exécution des conditions d’utilisation</em>.</li>
+        <li>Assurer la sécurité et prévenir les abus — <em>intérêt légitime</em>.</li>
+    </ul>
+    <p>Aucune publicité, aucun pistage, aucun profilage, aucune revente ni transmission de vos données
+    à des tiers à des fins commerciales.</p>
+
+    <h2>Cookies</h2>
+    <p>Un seul cookie technique est utilisé pour maintenir votre session de connexion. Il est
+    strictement nécessaire et ne requiert pas de consentement. Aucun cookie de mesure d’audience
+    ou publicitaire.</p>
+
+    <h2>Destinataires et hébergement</h2>
+    <p>Les données ne sont accessibles qu’à l’éditeur et aux personnes avec qui vous partagez
+    vos contenus. Elles sont hébergées en France chez OVHcloud et ne sont pas transférées hors
+    de l’Union européenne.</p>
+
+    <h2>Durée de conservation</h2>
+    <p>Vos données sont conservées tant que votre compte existe. Vous pouvez supprimer votre compte à
+    tout moment depuis <a href="{{ path('app_account') }}">Mon compte</a> : le compte et tous ses
+    contenus sont alors effacés immédiatement. Les journaux techniques sont conservés au maximum 12 mois.</p>
+
+    <h2>Vos droits</h2>
+    <p>Conformément au RGPD et à la loi Informatique et Libertés, vous disposez d’un droit d’accès,
+    de rectification, d’effacement, d’opposition, de limitation et de portabilité de vos données.
+    Pour l’exercer : <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.
+    Vous pouvez également introduire une réclamation auprès de la CNIL (<a href="https://www.cnil.fr">cnil.fr</a>).</p>
+
+    <h2>Mineurs</h2>
+    <p>En France, un mineur de moins de 15 ans ne peut créer de compte qu’avec l’accord de l’un de ses parents.</p>
+{% endblock %}

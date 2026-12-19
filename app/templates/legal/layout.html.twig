@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+
+{% block stylesheets %}
+<style>
+    .legal { max-width: 720px; margin: 0 auto; padding: 2rem 1.25rem 3rem; line-height: 1.6; }
+    .legal h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
+    .legal .updated { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 2rem; }
+    .legal h2 { font-size: 1.1rem; margin: 2rem 0 0.5rem; }
+    .legal h3 { font-size: 1rem; margin: 1.25rem 0 0.25rem; }
+    .legal p, .legal li { font-size: 0.95rem; }
+    .legal p + p { margin-top: 0.6rem; }
+    .legal ul { padding-left: 1.25rem; margin: 0.5rem 0; }
+    .legal a { color: var(--primary); }
+    .legal details { border: 1px solid var(--border); border-radius: 0.75rem; padding: 0.75rem 1rem; margin-bottom: 0.6rem; background: var(--card); }
+    .legal summary { font-weight: 600; cursor: pointer; }
+    .legal details p { margin-top: 0.5rem; }
+    .legal-footer { max-width: 720px; margin: 0 auto; padding: 1.25rem; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; font-size: 0.85rem; }
+    .legal-footer a { color: var(--text-muted); text-decoration: none; }
+    .legal-footer a:hover, .legal-footer a[aria-current] { color: var(--primary); }
+</style>
+{% endblock %}
+
+{% block body %}
+{% set current = app.request.attributes.get('_route') %}
+<nav class="navbar">
+    <a href="{{ path(app.user ? 'app_dashboard' : 'app_home') }}" class="navbar-brand"><img src="/logo.svg" alt="">Gribouillon</a>
+    {% if app.user %}
+        <div class="navbar-right"><a href="{{ path('app_account') }}" class="btn btn-sm">Mon compte</a></div>
+    {% endif %}
+</nav>
+
+<main class="legal">
+    {% block legal_content %}{% endblock %}
+</main>
+
+<footer class="legal-footer">
+    {% for route, label in {app_support: 'Aide & contact', app_terms: 'Conditions d’utilisation', app_privacy: 'Confidentialité', app_legal_notice: 'Mentions légales'} %}
+        <a href="{{ path(route) }}" {% if current == route %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</footer>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends 'legal/layout.html.twig' %}
+
+{% block title %}Aide & contact - Gribouillon{% endblock %}
+
+{% block legal_content %}
+    <h1>Aide &amp; contact</h1>
+    <p class="updated">Une question, un bug, une idée ? Écrivez-nous à
+    <a href="mailto:{{ contact_email }}?subject=Gribouillon%20-%20support">{{ contact_email }}</a>,
+    nous répondons en général sous 48 h.</p>
+
+    <h2>Questions fréquentes</h2>
+
+    <details>
+        <summary>Comment partager une checklist ?</summary>
+        <p>Ouvrez la checklist et partagez son lien (bouton de partage depuis « Mes notes »). Toute
+        personne qui a le lien peut la consulter et la modifier, sans créer de compte : il lui suffit
+        d’indiquer son prénom.</p>
+    </details>
+
+    <details>
+        <summary>Comment inviter quelqu’un sur une note ?</summary>
+        <p>Dans la note, ouvrez le panneau de collaboration et saisissez l’adresse email de la
+        personne. Elle reçoit un lien d’invitation ; une fois connectée, elle voit la note et peut la
+        modifier avec vous en temps réel. Vous pouvez retirer son accès à tout moment.</p>
+    </details>
+
+    <details>
+        <summary>Mes notes sont-elles synchronisées entre mes appareils ?</summary>
+        <p>Oui : tout est enregistré sur nos serveurs. Connectez-vous avec le même compte sur le site,
+        l’application iPhone/iPad ou Android pour retrouver vos contenus.</p>
+    </details>
+
+    <details>
+        <summary>L’application fonctionne-t-elle hors connexion ?</summary>
+        <p>Non, une connexion Internet est nécessaire pour charger et synchroniser vos contenus.</p>
+    </details>
+
+    <details>
+        <summary>J’ai oublié mon mot de passe</summary>
+        <p>Écrivez-nous depuis l’adresse email de votre compte à
+        <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> et nous vous aiderons à le réinitialiser.</p>
+    </details>
+
+    <details>
+        <summary>Comment supprimer mon compte ?</summary>
+        <p>Depuis <a href="{{ path('app_account') }}">Mon compte</a> → « Supprimer mon compte ». La
+        suppression est immédiate et efface toutes vos données.</p>
+    </details>
+
+    <details>
+        <summary>Combien ça coûte ?</summary>
+        <p>Gribouillon est gratuit, sans publicité.</p>
+    </details>
+{% endblock %}

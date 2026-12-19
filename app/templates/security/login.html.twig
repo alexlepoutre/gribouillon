@@ -90,6 +90,11 @@
         <div class="auth-link">
             Pas encore de compte ? <a href="{{ path('app_register', invitedEmail ? {email: invitedEmail} : {}) }}">S'inscrire</a>
         </div>
+        <div class="auth-link" style="margin-top: 0.75rem; font-size: 0.8rem;">
+            <a href="{{ path('app_support') }}">Aide</a> ·
+            <a href="{{ path('app_terms') }}">CGU</a> ·
+            <a href="{{ path('app_privacy') }}">Confidentialité</a>
+        </div>
     </div>
 </div>
 {% endblock %}

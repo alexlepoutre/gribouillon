@@ -1,0 +1,75 @@
+{% extends 'legal/layout.html.twig' %}
+
+{% block title %}Conditions générales d’utilisation - Gribouillon{% endblock %}
+
+{% block legal_content %}
+    <h1>Conditions générales d’utilisation</h1>
+    <p class="updated">Dernière mise à jour : 19 décembre 2026</p>
+
+    <h2>1. Objet</h2>
+    <p>Les présentes conditions générales d’utilisation (CGU) encadrent l’accès et l’utilisation
+    de Gribouillon, service de notes, de tableaux blancs et de checklists partagées, accessible sur
+    gribouillon.fr et via les applications iOS et Android (ensemble, « le Service »). L’éditeur du
+    Service est indiqué dans les <a href="{{ path('app_legal_notice') }}">mentions légales</a>.</p>
+    <p>Créer un compte ou utiliser le Service vaut acceptation sans réserve des présentes CGU.</p>
+
+    <h2>2. Accès au Service</h2>
+    <p>Le Service est gratuit. Il est accessible à toute personne disposant d’un accès à Internet ;
+    les frais de connexion restent à la charge de l’utilisateur. Un mineur de moins de 15 ans doit
+    obtenir l’accord de l’un de ses parents avant de créer un compte.</p>
+    <p>L’éditeur s’efforce d’assurer la disponibilité du Service sans y être tenu : il peut être
+    interrompu, notamment pour maintenance, sans préavis ni indemnité.</p>
+
+    <h2>3. Compte</h2>
+    <p>La création d’un compte nécessite une adresse email valide et un mot de passe. Vous êtes
+    responsable de la confidentialité de vos identifiants et de toute activité réalisée depuis
+    votre compte. Signalez sans délai toute utilisation non autorisée à
+    <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+
+    <h2>4. Partage et collaboration</h2>
+    <ul>
+        <li><strong>Notes</strong> : vous pouvez inviter d’autres personnes par email ; elles accèdent alors à la note et peuvent la modifier. Vous pouvez retirer un accès à tout moment.</li>
+        <li><strong>Checklists</strong> : une checklist est accessible à <strong>toute personne disposant de son lien</strong>, qui peut la consulter et la modifier sans compte. Ne partagez ce lien qu’avec des personnes de confiance et n’y inscrivez pas d’informations sensibles.</li>
+    </ul>
+    <p>Vous êtes seul responsable des personnes avec qui vous partagez vos contenus.</p>
+
+    <h2>5. Vos contenus</h2>
+    <p>Vous restez propriétaire des notes, dessins et checklists que vous créez. Vous accordez à
+    l’éditeur le seul droit de les stocker, de les reproduire et de les afficher, dans la mesure
+    strictement nécessaire au fonctionnement du Service et au partage que vous avez choisi.</p>
+    <p>Vous vous engagez à ne pas publier de contenu illicite, notamment portant atteinte aux droits
+    de tiers (droit d’auteur, vie privée, image), diffamatoire, haineux, violent, pornographique ou
+    incitant à commettre une infraction.</p>
+
+    <h2>6. Utilisation acceptable</h2>
+    <p>Il est interdit de perturber le fonctionnement du Service, d’y accéder de manière automatisée
+    à grande échelle, de tenter d’accéder aux données d’autres utilisateurs ou d’utiliser le Service
+    à des fins d’envoi de messages non sollicités.</p>
+
+    <h2>7. Signalement et suspension</h2>
+    <p>Tout contenu manifestement illicite peut être signalé à
+    <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>. En cas de manquement aux présentes
+    CGU, l’éditeur peut supprimer le contenu concerné et suspendre ou supprimer le compte, après
+    information de l’utilisateur lorsque c’est possible.</p>
+
+    <h2>8. Responsabilité</h2>
+    <p>Le Service est fourni « en l’état ». L’éditeur ne saurait être tenu responsable d’une perte de
+    données, d’une indisponibilité ou d’un usage du Service non conforme aux présentes CGU. Il vous
+    appartient de conserver une copie des contenus importants.</p>
+
+    <h2>9. Suppression du compte</h2>
+    <p>Vous pouvez supprimer votre compte à tout moment depuis <a href="{{ path('app_account') }}">Mon compte</a>.
+    La suppression est immédiate et définitive et entraîne l’effacement de vos notes, checklists et partages.</p>
+
+    <h2>10. Données personnelles</h2>
+    <p>Le traitement de vos données est décrit dans la <a href="{{ path('app_privacy') }}">politique de confidentialité</a>.</p>
+
+    <h2>11. Modification des CGU</h2>
+    <p>Les CGU peuvent évoluer. La version applicable est celle publiée sur cette page ; en cas de
+    modification importante, les utilisateurs en seront informés.</p>
+
+    <h2>12. Droit applicable</h2>
+    <p>Les présentes CGU sont soumises au droit français. À défaut de résolution amiable, tout litige
+    relève des tribunaux français compétents. Conformément au Code de la consommation, vous pouvez
+    recourir gratuitement à un médiateur de la consommation.</p>
+{% endblock %}

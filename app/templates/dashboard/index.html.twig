@@ -226,8 +226,10 @@
 <nav class="navbar">
     <a href="{{ path('app_home') }}" class="navbar-brand"><img src="/logo.svg" alt="">Gribouillon</a>
     <div class="navbar-right">
-        <span class="nav-avatar" aria-hidden="true">{{ app.user.displayName|slice(0, 1)|upper }}</span>
-        <span class="navbar-user">{{ app.user.displayName }}</span>
+        <a href="{{ path('app_account') }}" class="nav-account" title="Mon compte" style="display:inline-flex;align-items:center;gap:0.5rem;text-decoration:none;">
+            <span class="nav-avatar" aria-hidden="true">{{ app.user.displayName|slice(0, 1)|upper }}</span>
+            <span class="navbar-user">{{ app.user.displayName }}</span>
+        </a>
         {% if is_granted('ROLE_SUPER_ADMIN') %}
             <a href="{{ path('app_admin') }}" class="btn btn-sm">Administration</a>
         {% endif %}

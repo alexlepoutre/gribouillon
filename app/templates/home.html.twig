@@ -300,6 +300,12 @@
 
 <footer>
     Gribouillon — dessinez, écrivez, cochez.
+    <div style="margin-top: 0.5rem; display: flex; gap: 0.5rem 1rem; justify-content: center; flex-wrap: wrap;">
+        <a href="{{ path('app_support') }}" style="color: inherit;">Aide &amp; contact</a>
+        <a href="{{ path('app_terms') }}" style="color: inherit;">CGU</a>
+        <a href="{{ path('app_privacy') }}" style="color: inherit;">Confidentialité</a>
+        <a href="{{ path('app_legal_notice') }}" style="color: inherit;">Mentions légales</a>
+    </div>
 </footer>
 
 {% if app.user %}

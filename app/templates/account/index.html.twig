@@ -1,0 +1,128 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Mon compte - Gribouillon{% endblock %}
+
+{% block stylesheets %}
+<style>
+    .account { max-width: 560px; margin: 0 auto; padding: 2rem 1rem 3rem; }
+    .account-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+    .account-avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 1.5rem; font-weight: 700; flex-shrink: 0; }
+    .account-head h1 { font-size: 1.4rem; line-height: 1.2; }
+    .account-head p { color: var(--text-muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-bottom: 1.25rem; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 0.75rem; padding: 0.9rem 1rem; }
+    .stat b { display: block; font-size: 1.4rem; }
+    .stat span { color: var(--text-muted); font-size: 0.85rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 1rem; padding: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
+    .card h2 { font-size: 1.05rem; margin-bottom: 0.35rem; }
+    .card > p { color: var(--text-muted); font-size: 0.9rem; line-height: 1.5; margin-bottom: 1rem; }
+    .field { margin-bottom: 0.85rem; }
+    .field label { display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 0.3rem; }
+    .field input { width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; font-size: 1rem; background: var(--card); color: var(--text); }
+    .field input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+    .danger-zone { border-color: #fecaca; }
+    .links { display: flex; gap: 0.5rem 1.25rem; flex-wrap: wrap; font-size: 0.85rem; padding-top: 0.5rem; }
+    .links a { color: var(--text-muted); text-decoration: none; }
+    .links a:hover { color: var(--primary); }
+    .logout { display: block; text-align: center; margin: 0 0 1.25rem; }
+</style>
+{% endblock %}
+
+{% block body %}
+<nav class="navbar">
+    <a href="{{ path('app_dashboard') }}" class="navbar-brand"><img src="/logo.svg" alt="">Gribouillon</a>
+    <div class="navbar-right">
+        <a href="{{ path('app_dashboard') }}" class="btn btn-sm">Mes notes</a>
+    </div>
+</nav>
+
+<main class="account">
+    <div class="account-head">
+        <div class="account-avatar" aria-hidden="true">{{ app.user.displayName|slice(0, 1)|upper }}</div>
+        <div>
+            <h1>{{ app.user.displayName }}</h1>
+            <p>{{ app.user.email }}{% if app.user.createdAt %} · membre depuis {{ app.user.createdAt|date('m/Y') }}{% endif %}</p>
+        </div>
+    </div>
+
+    {% for message in app.flashes('success') %}
+        <div class="flash-success">{{ message }}</div>
+    {% endfor %}
+    {% for message in app.flashes('error') %}
+        <div class="flash-error">{{ message }}</div>
+    {% endfor %}
+
+    <div class="stats">
+        <div class="stat"><b>{{ noteCount }}</b><span>note{{ noteCount > 1 ? 's' }}</span></div>
+        <div class="stat"><b>{{ checklistCount }}</b><span>checklist{{ checklistCount > 1 ? 's' }}</span></div>
+    </div>
+
+    <section class="card">
+        <h2>Profil</h2>
+        <p>Ce nom est visible par les personnes avec qui vous partagez vos notes.</p>
+        <form method="post" action="{{ path('app_account_profile') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('account_profile') }}">
+            <div class="field">
+                <label for="displayName">Nom affiché</label>
+                <input type="text" id="displayName" name="displayName" value="{{ app.user.displayName }}" maxlength="100" required autocomplete="nickname">
+            </div>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Mot de passe</h2>
+        <p>Au moins {{ minPasswordLength }} caractères.</p>
+        <form method="post" action="{{ path('app_account_password') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('account_password') }}">
+            <input type="email" name="username" value="{{ app.user.email }}" autocomplete="username" hidden>
+            <div class="field">
+                <label for="currentPassword">Mot de passe actuel</label>
+                <input type="password" id="currentPassword" name="current" required autocomplete="current-password">
+            </div>
+            <div class="field">
+                <label for="newPassword">Nouveau mot de passe</label>
+                <input type="password" id="newPassword" name="new" required minlength="{{ minPasswordLength }}" autocomplete="new-password">
+            </div>
+            <div class="field">
+                <label for="confirmPassword">Confirmer le nouveau mot de passe</label>
+                <input type="password" id="confirmPassword" name="confirm" required minlength="{{ minPasswordLength }}" autocomplete="new-password">
+            </div>
+            <button type="submit" class="btn btn-primary">Changer le mot de passe</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Mes données</h2>
+        <p>Téléchargez une copie de votre compte, de vos notes et de vos checklists (format JSON).</p>
+        <a href="{{ path('app_account_export') }}" class="btn">Exporter mes données</a>
+    </section>
+
+    <section class="card danger-zone">
+        <h2>Supprimer mon compte</h2>
+        <p>
+            La suppression est immédiate et définitive : votre compte, vos notes, vos checklists et les
+            partages associés sont effacés. Les personnes avec qui vous avez partagé une note ou une
+            checklist n’y auront plus accès.
+        </p>
+        <form method="post" action="{{ path('app_account_delete') }}"
+              data-confirm="Supprimer définitivement votre compte et toutes vos données ? Cette action est irréversible.">
+            <input type="hidden" name="_token" value="{{ csrf_token('account_delete') }}">
+            <div class="field">
+                <label for="deletePassword">Mot de passe pour confirmer</label>
+                <input type="password" id="deletePassword" name="password" required autocomplete="current-password">
+            </div>
+            <button type="submit" class="btn btn-danger">Supprimer mon compte</button>
+        </form>
+    </section>
+
+    <a href="{{ path('app_logout') }}" class="btn logout">Se déconnecter</a>
+
+    <div class="links">
+        <a href="{{ path('app_support') }}">Aide &amp; contact</a>
+        <a href="{{ path('app_terms') }}">Conditions d’utilisation</a>
+        <a href="{{ path('app_privacy') }}">Confidentialité</a>
+        <a href="{{ path('app_legal_notice') }}">Mentions légales</a>
+    </div>
+</main>
+{% endblock %}

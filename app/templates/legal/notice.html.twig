@@ -1,0 +1,30 @@
+{% extends 'legal/layout.html.twig' %}
+
+{% block title %}Mentions légales - Gribouillon{% endblock %}
+
+{% block legal_content %}
+    <h1>Mentions légales</h1>
+    <p class="updated">Dernière mise à jour : 19 décembre 2026</p>
+
+    <h2>Éditeur</h2>
+    <p>Le site gribouillon.fr et les applications mobiles Gribouillon sont édités par
+    <strong>Alexis Lepoutre</strong>, personne physique.<br>
+    Contact : <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+    <p>Conformément à l’article 6-III-2 de la loi n° 2004-575 du 21 juin 2004 pour la confiance dans
+    l’économie numérique, les coordonnées personnelles de l’éditeur, personne physique non
+    professionnelle, ont été communiquées à l’hébergeur.</p>
+
+    <h2>Directeur de la publication</h2>
+    <p>Alexis Lepoutre</p>
+
+    <h2>Hébergeur</h2>
+    <p>OVH SAS — 2 rue Kellermann, 59100 Roubaix, France — <a href="https://www.ovhcloud.com">ovhcloud.com</a></p>
+
+    <h2>Propriété intellectuelle</h2>
+    <p>Le nom Gribouillon, le logo, l’interface et le code du Service sont la propriété de l’éditeur.
+    Toute reproduction sans autorisation est interdite. Les contenus créés par les utilisateurs
+    restent leur propriété (voir les <a href="{{ path('app_terms') }}">conditions d’utilisation</a>).</p>
+
+    <h2>Données personnelles</h2>
+    <p>Voir la <a href="{{ path('app_privacy') }}">politique de confidentialité</a>.</p>
+{% endblock %}
