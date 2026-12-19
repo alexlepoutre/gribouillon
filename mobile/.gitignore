@@ -1,0 +1,9 @@
+node_modules/
+# Signature Android : ne JAMAIS versionner
+*.jks
+*.keystore
+android/keystore.properties
+# Builds
+android/app/release/
+ios/App/build/
+icons/

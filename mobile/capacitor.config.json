@@ -1,0 +1,30 @@
+{
+  "appId": "fr.gribouillon.app",
+  "appName": "Gribouillon",
+  "webDir": "www",
+  "backgroundColor": "#ffffff",
+  "appendUserAgent": "GribouillonApp",
+  "server": {
+    "url": "https://gribouillon.fr/dashboard",
+    "errorPath": "offline.html",
+    "allowNavigation": ["gribouillon.fr", "www.gribouillon.fr"]
+  },
+  "ios": {
+    "contentInset": "always",
+    "scheme": "Gribouillon"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "launchAutoHide": true,
+      "backgroundColor": "#fffdf9",
+      "showSpinner": false
+    },
+    "SystemBars": {
+      "insetsHandling": "native"
+    }
+  }
+}

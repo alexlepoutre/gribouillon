@@ -68,10 +68,13 @@ Le `.env` racine du serveur contient `COMPOSE_FILE=compose.yaml:compose.prod.yam
 Déploiement :
 
 ```bash
-cd /home/ubuntu/tableaublanc
-git pull
-docker compose up -d --build
-docker compose exec php composer install --no-dev --optimize-autoloader
-docker compose exec php php bin/console doctrine:migrations:migrate --no-interaction
-docker compose exec php php bin/console cache:clear
+ssh vpsperso 'cd ~/tableaublanc && ./deploy.sh'
 ```
+
+`deploy.sh` fait : `git pull`, rebuild des conteneurs, `composer install --no-dev`, migrations,
+cache, puis vérifie que `/login` répond 200. Une sauvegarde de la base avant une migration
+risquée : `docker exec tableaublanc_db sh -c 'mariadb-dump -uroot -p"$MYSQL_ROOT_PASSWORD" tableaublanc' | gzip > ~/backups/…sql.gz`.
+
+## Apps mobiles
+
+Les apps iOS et Android (Capacitor) sont dans [`mobile/`](mobile/README.md).
