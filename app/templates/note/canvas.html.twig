@@ -135,7 +135,8 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
             Tout afficher
         </button>
-        <span class="zoom-info" id="zoomInfo">100%</span>
+        <button class="btn btn-sm" id="refBtn" title="Revenir à l’échelle du premier trait" disabled>1:1</button>
+        <span class="zoom-info" id="zoomInfo" title="Échelle par rapport au premier trait">100%</span>
     </div>
 </div>
 
@@ -207,6 +208,33 @@
 
     // View transform
     let viewX = 0, viewY = 0, zoom = 1;
+
+    // Échelle de référence : le zoom au moment du premier trait. L'épaisseur du
+    // stylo est exprimée dans cette unité, donc un trait garde la même épaisseur
+    // dans le dessin quel que soit le zoom : il grossit quand on zoome, et ne
+    // descend jamais sous 1 pixel à l'écran. Commune à tous les collaborateurs.
+    let refZoom = null;
+    const refBtn = document.getElementById('refBtn');
+
+    function referenceZoom() {
+        if (refZoom) return refZoom;
+        // Notes d'avant l'échelle de référence : le premier trait fait foi.
+        const first = strokes.find(s => s.zoom > 0);
+        return first ? first.zoom : null;
+    }
+
+    // Fixe la référence au premier trait (ou la déduit des traits existants).
+    function ensureReference() {
+        if (!refZoom) refZoom = referenceZoom() || zoom;
+        updateZoomInfo();
+        return refZoom;
+    }
+
+    // Épaisseur à l'écran d'une taille exprimée en pixels de référence.
+    function screenSize(size) {
+        const ref = referenceZoom();
+        return Math.max(1, ref ? size * zoom / ref : size);
+    }
 
     // Interaction
     let isPanning = false;
@@ -303,7 +331,7 @@
             ctx.save();
             ctx.lineCap = 'round';
             ctx.strokeStyle = color;
-            ctx.lineWidth = Math.max(1, penSize);
+            ctx.lineWidth = Math.max(1, screenSize(penSize) * 0.5);
             const p0 = worldToScreen(lineStartPoint.x, lineStartPoint.y);
             const p1 = worldToScreen(lineEndPoint.x, lineEndPoint.y);
             ctx.beginPath();
@@ -489,7 +517,7 @@
             points: [{ x: world.x, y: world.y, pressure: pressure || 0.5 }],
             color: tool === 'eraser' ? '#000000' : color,
             size: penSize,
-            zoom: zoom,
+            zoom: ensureReference(),
             tool: tool
         };
         isDrawing = true;
@@ -619,7 +647,7 @@
                     ],
                     color: color,
                     size: penSize,
-                    zoom: zoom,
+                    zoom: ensureReference(),
                     tool: 'pen'
                 };
                 strokes.push(lineStroke);
@@ -856,8 +884,28 @@
     }, { passive: false });
 
     function updateZoomInfo() {
-        zoomInfoEl.textContent = Math.round(zoom * 100) + '%';
+        const ref = referenceZoom();
+        const ratio = ref ? zoom / ref : zoom;
+        zoomInfoEl.textContent = (ratio >= 0.1 ? Math.round(ratio * 100) : (ratio * 100).toFixed(1)) + '%';
+        refBtn.disabled = !ref || Math.abs(ratio - 1) < 0.005;
+        const onScreen = screenSize(penSize);
+        sizeLabel.textContent = penSize + 'px';
+        sizeLabel.title = Math.abs(onScreen - penSize) < 0.05
+            ? 'Épaisseur du trait'
+            : 'Épaisseur du trait (' + (onScreen < 10 ? onScreen.toFixed(1) : Math.round(onScreen)) + ' px à l’écran à ce zoom)';
     }
+
+    // Retour à l'échelle du premier trait, en gardant le même centre de vue.
+    function zoomToReference() {
+        const ref = referenceZoom();
+        if (!ref) return;
+        zoom = ref;
+        updateZoomInfo();
+        redraw();
+    }
+    refBtn.addEventListener('click', zoomToReference);
+    zoomInfoEl.addEventListener('click', zoomToReference);
+    zoomInfoEl.style.cursor = 'pointer';
 
     // ----- Tout afficher : recadre la vue sur l'ensemble des tracés -----
     function zoomToFit() {
@@ -927,7 +975,7 @@
 
     sizeSlider.addEventListener('input', () => {
         penSize = parseInt(sizeSlider.value);
-        sizeLabel.textContent = penSize + 'px';
+        updateZoomInfo();
     });
 
     document.getElementById('undoBtn').addEventListener('click', undo);
@@ -1015,7 +1063,8 @@
                 canvasData: {
                     strokes: sent.map(serializeStroke),
                     deleted: [],
-                    view: { x: viewX, y: viewY, zoom: zoom }
+                    view: { x: viewX, y: viewY, zoom: zoom },
+                    refZoom: refZoom
                 }
             })
         })
@@ -1081,7 +1130,8 @@
                     strokes: sent.map(serializeStroke),
                     deleted: sentDeleted,
                     undeleted: sentUndeleted,
-                    view: { x: viewX, y: viewY, zoom: zoom }
+                    view: { x: viewX, y: viewY, zoom: zoom },
+                    refZoom: refZoom
                 },
                 cursor: myPointer || {}
             })
@@ -1137,6 +1187,8 @@
 
         strokes = remoteStrokes.filter(s => !stillDeleted.has(s.id)).concat(drawnMeanwhile);
         syncedIds = remoteIds;
+        if (remote.refZoom > 0) refZoom = remote.refZoom;
+        updateZoomInfo();
         redraw();
     }
 
@@ -1163,6 +1215,7 @@
                 if (!s.id) s.id = 'legacy-' + i;
                 syncedIds.add(s.id);
             });
+            if (initialData.refZoom > 0) refZoom = initialData.refZoom;
             if (initialData.view) {
                 viewX = initialData.view.x || 0;
                 viewY = initialData.view.y || 0;
@@ -1187,7 +1240,8 @@
                 strokes: pendingStrokes().map(serializeStroke),
                 deleted: deletedIds,
                 undeleted: undeletedIds,
-                view: { x: viewX, y: viewY, zoom: zoom }
+                view: { x: viewX, y: viewY, zoom: zoom },
+                refZoom: refZoom
             }
         })], { type: 'application/json' }));
     });

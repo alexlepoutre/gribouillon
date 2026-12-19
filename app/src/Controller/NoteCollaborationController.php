@@ -262,6 +262,7 @@ class NoteCollaborationController extends AbstractController
                 $payload['canvas'] = [
                     'strokes' => $canvas['strokes'] ?? [],
                     'deleted' => $canvas['deleted'] ?? [],
+                    'refZoom' => $canvas['refZoom'] ?? null,
                 ];
             }
         } else {
@@ -299,7 +300,8 @@ class NoteCollaborationController extends AbstractController
         // départ à la prochaine ouverture.
         $sameStrokes = ($server['strokes'] ?? []) == $merged['strokes'];
         $sameDeleted = ($server['deleted'] ?? []) == $merged['deleted'];
-        if ($sameStrokes && $sameDeleted) {
+        $sameReference = ($server['refZoom'] ?? null) == $merged['refZoom'];
+        if ($sameStrokes && $sameDeleted && $sameReference) {
             return false;
         }
 

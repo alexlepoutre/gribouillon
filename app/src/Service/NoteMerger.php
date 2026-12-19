@@ -133,7 +133,15 @@ class NoteMerger
             'strokes' => array_values($merged),
             'deleted' => $tombstones,
             'view' => $client['view'] ?? $server['view'] ?? null,
+            // Échelle de référence (zoom du premier trait) : commune à tous,
+            // la première enregistrée fait foi.
+            'refZoom' => $this->zoomValue($server['refZoom'] ?? null) ?? $this->zoomValue($client['refZoom'] ?? null),
         ];
+    }
+
+    private function zoomValue(mixed $zoom): ?float
+    {
+        return is_numeric($zoom) && $zoom > 0 && $zoom < 1000 ? (float) $zoom : null;
     }
 
     /**
