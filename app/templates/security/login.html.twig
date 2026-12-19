@@ -1,0 +1,95 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Connexion - Gribouillon{% endblock %}
+
+{% block stylesheets %}
+<style>
+    .auth-wrapper {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+    }
+    .auth-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        padding: 2.5rem;
+        width: 100%;
+        max-width: 420px;
+    }
+    .auth-title {
+        font-size: 1.5rem;
+        font-weight: 700;
+        margin-bottom: 0.5rem;
+    }
+    .auth-subtitle {
+        color: var(--text-muted);
+        margin-bottom: 2rem;
+    }
+    .form-group { margin-bottom: 1.25rem; }
+    .form-group label {
+        display: block;
+        font-weight: 500;
+        font-size: 0.875rem;
+        margin-bottom: 0.375rem;
+    }
+    .form-group input {
+        width: 100%;
+        padding: 0.625rem 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: 0.5rem;
+        font-size: 0.95rem;
+        outline: none;
+        transition: border-color 0.15s;
+    }
+    .form-group input:focus { border-color: var(--primary); }
+    .auth-link {
+        text-align: center;
+        margin-top: 1.5rem;
+        color: var(--text-muted);
+        font-size: 0.875rem;
+    }
+    .auth-link a { color: var(--primary); text-decoration: none; }
+    .auth-link a:hover { text-decoration: underline; }
+    .btn-full { width: 100%; justify-content: center; padding: 0.75rem; font-size: 1rem; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <img src="/logo.svg" alt="Gribouillon" style="height: 46px; display: block; margin-bottom: 0.9rem;">
+        <h1 class="auth-title">Connexion</h1>
+        <p class="auth-subtitle">Accédez à vos notes et tableaux blancs</p>
+
+        {% if error %}
+            <div class="flash-error">{{ error.messageKey|trans(error.messageData, 'security') }}</div>
+        {% endif %}
+        {% for message in app.flashes('success') %}
+            <div class="flash-success">{{ message }}</div>
+        {% endfor %}
+        {% for message in app.flashes('error') %}
+            <div class="flash-error">{{ message }}</div>
+        {% endfor %}
+
+        <form method="post">
+            <div class="form-group">
+                <label for="inputEmail">Email</label>
+                <input type="email" id="inputEmail" name="_username" value="{{ last_username }}" required autofocus placeholder="votre@email.com">
+            </div>
+            <div class="form-group">
+                <label for="inputPassword">Mot de passe</label>
+                <input type="password" id="inputPassword" name="_password" required placeholder="••••••••">
+            </div>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+            <button class="btn btn-primary btn-full" type="submit">Se connecter</button>
+        </form>
+
+        <div class="auth-link">
+            Pas encore de compte ? <a href="{{ path('app_register', invitedEmail ? {email: invitedEmail} : {}) }}">S'inscrire</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

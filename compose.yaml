@@ -1,0 +1,54 @@
+# Base commune dev + prod.
+#   Dev  : `docker compose up -d`  (charge automatiquement compose.override.yaml)
+#   Prod : COMPOSE_FILE=compose.yaml:compose.prod.yaml dans le .env racine du serveur
+#
+# Le nom de projet est figé pour conserver le volume existant en prod
+# (tableaublanc_mariadb_data), quel que soit le nom du dossier cloné.
+name: tableaublanc
+
+services:
+  php:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: tableaublanc_php
+    restart: unless-stopped
+    volumes:
+      - ./app:/var/www/html
+    depends_on:
+      - mariadb
+    networks:
+      - tableaublanc
+
+  nginx:
+    image: nginx:alpine
+    container_name: tableaublanc_nginx
+    restart: unless-stopped
+    volumes:
+      - ./app:/var/www/html
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - php
+    networks:
+      - tableaublanc
+
+  mariadb:
+    image: mariadb:10.11
+    container_name: tableaublanc_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_NAME:-tableaublanc}
+      MYSQL_USER: ${DB_USER:-tableaublanc}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-tableaublanc}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    networks:
+      - tableaublanc
+
+volumes:
+  mariadb_data:
+
+networks:
+  tableaublanc:
+    driver: bridge

@@ -1,0 +1,892 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ checklist.title }} - Checklist partagée{% endblock %}
+
+{% block stylesheets %}
+<style>
+    .checklist-container { max-width: 640px; }
+    .checklist-header { margin-bottom: 1.5rem; }
+    .checklist-header h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
+    .checklist-progress { color: var(--text-muted); font-size: 0.875rem; }
+    .participants {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 0.75rem;
+    }
+    .participant-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        padding: 0.25rem 0.7rem;
+        font-size: 0.78rem;
+        cursor: pointer;
+        user-select: none;
+        transition: all 0.15s;
+    }
+    .participant-chip:hover { border-color: var(--primary); }
+    .participant-chip.active {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: white;
+    }
+    .participant-chip.active .count { background: rgba(255,255,255,0.25); color: white; }
+    .participant-chip .who { font-weight: 600; }
+    .participant-chip .count {
+        background: #e0e7ff;
+        color: #3730a3;
+        border-radius: 1rem;
+        padding: 0.05rem 0.45rem;
+        font-weight: 600;
+        font-size: 0.72rem;
+    }
+    .participant-chip.unassigned .count { background: #fef9c3; color: #854d0e; }
+    .name-card, .add-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        padding: 1rem;
+        margin-bottom: 1rem;
+    }
+    .name-card label {
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        margin-bottom: 0.35rem;
+    }
+    .input {
+        width: 100%;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: 0.5rem;
+        font-size: 0.9rem;
+        background: var(--bg);
+        color: var(--text);
+    }
+    .input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+    .add-form { display: flex; gap: 0.5rem; }
+    .add-form .input { flex: 1; }
+    .items-list { list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
+    .item-row {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        padding: 0.75rem 1rem;
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+    }
+    .item-row input[type="checkbox"] {
+        width: 1.25rem;
+        height: 1.25rem;
+        margin-top: 0.15rem;
+        accent-color: var(--primary);
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+    .item-main { flex: 1; min-width: 0; }
+    .item-label { font-size: 0.95rem; overflow-wrap: break-word; }
+    .item-row.checked .item-label { text-decoration: line-through; color: var(--text-muted); }
+    .item-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem; }
+    .item-meta .who { font-weight: 600; }
+    .item-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+        margin-top: 0.4rem;
+    }
+    .assignee-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        background: #e0e7ff;
+        color: #3730a3;
+        padding: 0.15rem 0.6rem;
+        border-radius: 1rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+    .btn-assign {
+        background: none;
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 0.72rem;
+        padding: 0.15rem 0.6rem;
+    }
+    .btn-assign:hover { background: var(--bg); color: var(--text); }
+    .drag-handle {
+        cursor: grab;
+        color: var(--text-muted);
+        font-size: 1.1rem;
+        line-height: 1.5rem;
+        user-select: none;
+        -webkit-user-select: none;
+        flex-shrink: 0;
+        touch-action: none;
+        padding: 0.15rem 0.5rem;
+        margin: -0.15rem -0.25rem -0.15rem -0.5rem;
+    }
+    .item-row.dragging { opacity: 0.5; border-style: dashed; }
+    .item-row.touch-dragging {
+        position: relative;
+        z-index: 10;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
+        border-color: var(--primary);
+        background: var(--card);
+    }
+    .item-row.flip-move { transition: transform 0.18s ease; }
+    .item-row.child { margin-left: 2.25rem; }
+    .item-row.drag-collapsed { display: none; }
+    .item-indent {
+        background: none;
+        border: none;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 1rem;
+        padding: 0.15rem 0.35rem;
+        flex-shrink: 0;
+    }
+    .item-indent:hover { color: var(--primary); }
+    .analyze-wrap { margin-top: 1.5rem; }
+    .analyze-panel {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        padding: 1rem;
+        margin-top: 0.75rem;
+    }
+    .analyze-panel h2 { font-size: 1rem; margin-bottom: 0.75rem; }
+    .stats-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .stats-table th, .stats-table td {
+        text-align: left;
+        padding: 0.4rem 0.5rem;
+        border-bottom: 1px solid var(--border);
+    }
+    .stats-table th {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        font-weight: 600;
+    }
+    .stats-table td:not(:first-child), .stats-table th:not(:first-child) { text-align: center; }
+    .stats-table tr:last-child td { border-bottom: none; }
+    .stats-table .who { font-weight: 600; }
+    .stats-bar {
+        display: inline-block;
+        height: 0.5rem;
+        background: var(--primary);
+        border-radius: 0.25rem;
+        vertical-align: middle;
+        margin-right: 0.4rem;
+    }
+    .item-edit {
+        background: none;
+        border: none;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 1rem;
+        padding: 0.15rem 0.35rem;
+        flex-shrink: 0;
+    }
+    .item-edit:hover { color: var(--primary); }
+    .item-delete {
+        background: none;
+        border: none;
+        color: var(--danger);
+        cursor: pointer;
+        font-size: 1rem;
+        padding: 0.15rem 0.35rem;
+        flex-shrink: 0;
+    }
+    .empty-items { text-align: center; color: var(--text-muted); padding: 2rem 1rem; }
+    .toast {
+        position: fixed;
+        bottom: 1.5rem;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--text);
+        color: white;
+        padding: 0.6rem 1.2rem;
+        border-radius: 0.5rem;
+        font-size: 0.875rem;
+        opacity: 0;
+        transition: opacity 0.2s;
+        pointer-events: none;
+        z-index: 200;
+    }
+    .toast.visible { opacity: 1; }
+</style>
+{% endblock %}
+
+{% block body %}
+<nav class="navbar">
+    <a href="{{ path('app_home') }}" class="navbar-brand"><img src="/logo.svg" alt="">Gribouillon</a>
+    <div class="navbar-right">
+        {% if app.user %}
+            <span class="navbar-user">{{ app.user.displayName }}</span>
+            <a href="{{ path('app_dashboard') }}" class="btn btn-sm">Mes notes</a>
+        {% endif %}
+    </div>
+</nav>
+
+<div class="container checklist-container">
+    <div class="checklist-header">
+        <h1 id="checklist-title">{{ checklist.title }}</h1>
+        <div class="checklist-progress" id="checklist-progress"></div>
+        <div class="participants" id="participants"></div>
+    </div>
+
+    <div class="name-card">
+        <label for="participant-name">Votre nom (affiché quand vous ajoutez ou cochez un élément)</label>
+        <input type="text" id="participant-name" class="input" maxlength="100"
+               placeholder="Ex. : Marie" value="{{ defaultName ?? '' }}">
+    </div>
+
+    <div class="add-card">
+        <form class="add-form" id="add-form">
+            <input type="text" id="new-item-label" class="input" maxlength="255"
+                   placeholder="Ajouter un élément…" required>
+            <button type="submit" class="btn btn-primary">Ajouter</button>
+        </form>
+    </div>
+
+    <ul class="items-list" id="items-list"></ul>
+    <div class="empty-items" id="empty-items" hidden>Aucun élément pour le moment. Ajoutez le premier !</div>
+
+    <div class="analyze-wrap">
+        <button type="button" class="btn" id="analyze-btn">📊 Analyse</button>
+        <button type="button" class="btn" id="deleted-btn" hidden>🗑️ Voir les éléments supprimés</button>
+        <div class="analyze-panel" id="deleted-panel" hidden>
+            <h2>Éléments supprimés</h2>
+            <ul class="items-list" id="deleted-list"></ul>
+        </div>
+        <div class="analyze-panel" id="analyze-panel" hidden>
+            <h2>Participants les plus actifs</h2>
+            <table class="stats-table">
+                <thead>
+                    <tr>
+                        <th>Participant</th>
+                        <th>Ajoutés</th>
+                        <th>Cochés</th>
+                        <th>À faire</th>
+                        <th>Activité</th>
+                    </tr>
+                </thead>
+                <tbody id="stats-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+(function () {
+    const BASE = '{{ path('app_checklist_show', {token: checklist.shareToken}) }}';
+    const CAN_DELETE = {{ canDelete ? 'true' : 'false' }};
+    const nameInput = document.getElementById('participant-name');
+    const list = document.getElementById('items-list');
+    const emptyState = document.getElementById('empty-items');
+    const progress = document.getElementById('checklist-progress');
+    const toast = document.getElementById('toast');
+    let toastTimer = null;
+
+    // Nom mémorisé sur l'appareil pour ne pas le redemander
+    const savedName = localStorage.getItem('tb_participant_name');
+    if (savedName && !nameInput.value) nameInput.value = savedName;
+    nameInput.addEventListener('change', function () {
+        localStorage.setItem('tb_participant_name', nameInput.value.trim());
+    });
+
+    function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add('visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('visible'), 3000);
+    }
+
+    function requireName() {
+        const name = nameInput.value.trim();
+        if (!name) {
+            showToast('Indiquez d\'abord votre nom.');
+            nameInput.focus();
+            return null;
+        }
+        localStorage.setItem('tb_participant_name', name);
+        return name;
+    }
+
+    async function api(path, body) {
+        const response = await fetch(BASE + path, {
+            method: body === undefined ? 'GET' : 'POST',
+            headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            throw new Error(data.message || 'Une erreur est survenue.');
+        }
+        return data;
+    }
+
+    let currentData = { title: '', items: [] };
+    const UNASSIGNED = '__unassigned__';
+    const activeFilters = new Set(); // noms sélectionnés (ou UNASSIGNED) pour filtrer la liste
+
+    function render(data) {
+        currentData = data;
+        document.getElementById('checklist-title').textContent = data.title;
+        const total = data.items.length;
+        const done = data.items.filter(i => i.checked).length;
+        progress.textContent = total === 0 ? '' : done + ' / ' + total + ' éléments cochés';
+        emptyState.hidden = total > 0;
+        renderParticipants(data.items);
+        if (!document.getElementById('analyze-panel').hidden) renderStats();
+        renderDeleted();
+        list.innerHTML = '';
+
+        const filtering = activeFilters.size > 0;
+        const visibleItems = filtering
+            ? data.items.filter(i => activeFilters.has(i.assignedTo || UNASSIGNED))
+            : data.items;
+
+        for (const item of visibleItems) {
+            const li = document.createElement('li');
+            li.className = 'item-row' + (item.checked ? ' checked' : '')
+                + (item.parentId ? ' child' : '');
+            li.dataset.id = item.id;
+            if (item.parentId) li.dataset.parent = item.parentId;
+
+            // Réordonnancement désactivé pendant un filtre (ordre partiel ambigu)
+            if (!item.checked && !filtering) {
+                const handle = document.createElement('span');
+                handle.className = 'drag-handle';
+                handle.title = 'Glisser pour réordonner (vers la droite : sous-tâche)';
+                handle.textContent = '⠿';
+                handle.addEventListener('mousedown', () => { li.draggable = true; });
+                li.addEventListener('dragstart', e => beginDrag(li, e.clientX));
+                li.addEventListener('dragend', () => {
+                    li.draggable = false;
+                    endDrag(li);
+                });
+                // Le drag HTML5 ne fonctionne pas au tactile : gestion dédiée
+                handle.addEventListener('touchstart', e => startTouchDrag(li, e), { passive: false });
+                li.appendChild(handle);
+            }
+
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = item.checked;
+            checkbox.addEventListener('change', () => toggleItem(item, checkbox));
+
+            const main = document.createElement('div');
+            main.className = 'item-main';
+
+            const label = document.createElement('div');
+            label.className = 'item-label';
+            label.textContent = item.label;
+
+            const meta = document.createElement('div');
+            meta.className = 'item-meta';
+            const addedBy = document.createElement('span');
+            addedBy.innerHTML = 'Ajouté par <span class="who"></span>';
+            addedBy.querySelector('.who').textContent = item.addedBy;
+            meta.appendChild(addedBy);
+            if (item.checked && item.checkedBy) {
+                const checkedBy = document.createElement('span');
+                checkedBy.innerHTML = ' — Coché par <span class="who"></span> le ' + item.checkedAt;
+                checkedBy.querySelector('.who').textContent = item.checkedBy;
+                meta.appendChild(checkedBy);
+            }
+
+            const actions = document.createElement('div');
+            actions.className = 'item-actions';
+            if (item.assignedTo) {
+                const badge = document.createElement('span');
+                badge.className = 'assignee-badge';
+                badge.textContent = '👤 ' + item.assignedTo;
+                actions.appendChild(badge);
+                const change = document.createElement('button');
+                change.className = 'btn-assign';
+                change.textContent = 'Réaffecter…';
+                change.addEventListener('click', () => assignPrompt(item));
+                actions.appendChild(change);
+                const remove = document.createElement('button');
+                remove.className = 'btn-assign';
+                remove.textContent = 'Retirer';
+                remove.addEventListener('click', () => assignItem(item, ''));
+                actions.appendChild(remove);
+            } else {
+                const self = document.createElement('button');
+                self.className = 'btn-assign';
+                self.textContent = 'Me l\'affecter';
+                self.addEventListener('click', () => {
+                    const name = requireName();
+                    if (name) assignItem(item, name);
+                });
+                actions.appendChild(self);
+                const other = document.createElement('button');
+                other.className = 'btn-assign';
+                other.textContent = 'Affecter à…';
+                other.addEventListener('click', () => assignPrompt(item));
+                actions.appendChild(other);
+            }
+
+            main.appendChild(label);
+            main.appendChild(meta);
+            main.appendChild(actions);
+            li.appendChild(checkbox);
+            li.appendChild(main);
+
+            // Décalage : à droite = sous-tâche de la tâche du dessus, à gauche = retour au 1er niveau
+            if (!item.checked && !filtering) {
+                if (item.parentId) {
+                    li.appendChild(indentButton('⇤', 'Décaler à gauche (tâche principale)',
+                        () => shiftItem(item, 'outdent')));
+                } else if (hasTopAbove(data.items, item)) {
+                    li.appendChild(indentButton('⇥', 'Décaler à droite (sous-tâche de la tâche au-dessus)',
+                        () => shiftItem(item, 'indent')));
+                }
+            }
+
+            // Modification et suppression réservées aux personnes connectées
+            if (CAN_DELETE) {
+                const edit = document.createElement('button');
+                edit.className = 'item-edit';
+                edit.title = 'Modifier cet élément';
+                edit.textContent = '✎';
+                edit.addEventListener('click', () => editItem(item));
+                li.appendChild(edit);
+
+                const del = document.createElement('button');
+                del.className = 'item-delete';
+                del.title = 'Supprimer cet élément';
+                del.textContent = '✕';
+                del.addEventListener('click', () => deleteItem(item));
+                li.appendChild(del);
+            }
+
+            list.appendChild(li);
+        }
+    }
+
+    function indentButton(symbol, title, onClick) {
+        const btn = document.createElement('button');
+        btn.className = 'item-indent';
+        btn.title = title;
+        btn.setAttribute('aria-label', title);
+        btn.textContent = symbol;
+        btn.addEventListener('click', onClick);
+        return btn;
+    }
+
+    // Une tâche de 1er niveau à faire peut être décalée s'il y en a une autre au-dessus
+    function hasTopAbove(items, item) {
+        for (const other of items) {
+            if (other === item) return false;
+            if (!other.parentId && !other.checked) return true;
+        }
+        return false;
+    }
+
+    async function shiftItem(item, direction) {
+        try {
+            render(await api('/item/' + item.id + '/' + direction, {}));
+        } catch (e) {
+            showToast(e.message);
+        }
+    }
+
+    async function toggleItem(item, checkbox) {
+        const checked = checkbox.checked;
+        let name = null;
+        if (checked) {
+            name = requireName();
+            if (!name) { checkbox.checked = false; return; }
+        }
+        try {
+            render(await api('/item/' + item.id + '/check', { checked: checked, name: name }));
+        } catch (e) {
+            checkbox.checked = !checked;
+            showToast(e.message);
+        }
+    }
+
+    // Participants (toute personne ayant ajouté, coché ou été affectée)
+    // avec leur nombre de tâches affectées restantes, + les tâches non affectées
+    function renderParticipants(items) {
+        const container = document.getElementById('participants');
+        container.innerHTML = '';
+        if (items.length === 0) return;
+
+        const names = new Map(); // nom → nb de tâches affectées non cochées
+        for (const item of items) {
+            for (const n of [item.addedBy, item.checkedBy, item.assignedTo]) {
+                if (n && !names.has(n)) names.set(n, 0);
+            }
+        }
+        let unassigned = 0;
+        for (const item of items) {
+            if (item.checked) continue;
+            if (item.assignedTo) names.set(item.assignedTo, names.get(item.assignedTo) + 1);
+            else unassigned++;
+        }
+
+        function makeChip(label, countText, filterKey, extraClass) {
+            const chip = document.createElement('span');
+            chip.className = 'participant-chip' + (extraClass ? ' ' + extraClass : '')
+                + (activeFilters.has(filterKey) ? ' active' : '');
+            chip.title = 'Cliquer pour filtrer la liste';
+            const who = document.createElement('span');
+            who.className = 'who';
+            who.textContent = label;
+            const badge = document.createElement('span');
+            badge.className = 'count';
+            badge.textContent = countText;
+            chip.appendChild(who);
+            chip.appendChild(badge);
+            chip.addEventListener('click', function () {
+                if (activeFilters.has(filterKey)) activeFilters.delete(filterKey);
+                else activeFilters.add(filterKey);
+                render(currentData);
+            });
+            container.appendChild(chip);
+        }
+
+        const sorted = Array.from(names.entries()).sort((a, b) =>
+            b[1] - a[1] || a[0].localeCompare(b[0], 'fr'));
+        for (const [name, count] of sorted) {
+            makeChip('👤 ' + name, count + (count > 1 ? ' tâches' : ' tâche'), name, '');
+        }
+        makeChip('Non affectées', String(unassigned), UNASSIGNED, 'unassigned');
+    }
+
+    // Glisser-déposer : réordonne visuellement pendant le survol
+    list.addEventListener('dragover', function (event) {
+        if (!list.querySelector('.dragging')) return;
+        event.preventDefault();
+        moveDraggedRow(event.clientY);
+        trackShift(event.clientX);
+    });
+
+    // État du glisser en cours : décalage horizontal (≥ 40 px = changer de niveau)
+    const SHIFT_PX = 40;
+    let drag = null;
+
+    function childRows(li) {
+        return Array.from(list.querySelectorAll('.item-row')).filter(r => r.dataset.parent === li.dataset.id);
+    }
+
+    function beginDrag(li, clientX) {
+        li.classList.add('dragging');
+        const wasChild = li.classList.contains('child');
+        // Une tâche principale emporte ses sous-tâches (masquées pendant le glisser)
+        const children = wasChild ? [] : childRows(li);
+        children.forEach(c => c.classList.add('drag-collapsed'));
+        drag = { li: li, startX: clientX, wasChild: wasChild, children: children };
+    }
+
+    function trackShift(clientX) {
+        if (!drag || !clientX) return;
+        const dx = clientX - drag.startX;
+        let child = drag.wasChild;
+        if (dx >= SHIFT_PX) child = true;
+        else if (dx <= -SHIFT_PX) child = false;
+        drag.li.classList.toggle('child', child);
+    }
+
+    function endDrag(li) {
+        if (drag) drag.children.forEach(c => c.classList.remove('drag-collapsed'));
+        li.classList.remove('dragging');
+        drag = null;
+        sendOrderFromDom();
+    }
+    list.addEventListener('drop', e => e.preventDefault());
+
+    function moveDraggedRow(clientY, animateSiblings) {
+        const dragging = list.querySelector('.dragging');
+        if (!dragging) return false;
+        const block = drag ? [dragging, ...drag.children] : [dragging];
+        const movingTop = drag && !drag.wasChild;
+        // Une tâche principale ne se pose qu'entre deux tâches principales
+        const siblings = Array.from(list.querySelectorAll(
+            '.item-row:not(.dragging):not(.checked):not(.drag-collapsed)'))
+            .filter(s => !movingTop || !s.dataset.parent);
+        const next = siblings.find(s => clientY <= s.getBoundingClientRect().top + s.offsetHeight / 2);
+        const target = next || list.querySelector('.item-row.checked:not([data-parent])');
+        if (block[block.length - 1].nextElementSibling === target || block.includes(target)) return false;
+
+        // Animation FLIP : les autres lignes glissent vers leur nouvelle place
+        const others = Array.from(list.querySelectorAll('.item-row:not(.dragging)'));
+        const before = animateSiblings ? new Map(others.map(el => [el, el.getBoundingClientRect().top])) : null;
+
+        for (const row of block) list.insertBefore(row, target);
+
+        if (animateSiblings) {
+            for (const el of others) {
+                const delta = before.get(el) - el.getBoundingClientRect().top;
+                if (!delta) continue;
+                el.classList.remove('flip-move');
+                el.style.transform = 'translateY(' + delta + 'px)';
+                void el.offsetHeight;
+                el.classList.add('flip-move');
+                el.style.transform = '';
+                el.addEventListener('transitionend', function clean() {
+                    el.classList.remove('flip-move');
+                    el.removeEventListener('transitionend', clean);
+                });
+            }
+        }
+        return true;
+    }
+
+    function startTouchDrag(li, startEvent) {
+        startEvent.preventDefault();
+        const startTouch = startEvent.touches[0];
+        beginDrag(li, startTouch.clientX);
+        li.classList.add('touch-dragging');
+
+        // L'élément suit le doigt : on mémorise la prise (offset du doigt dans la ligne)
+        const grabOffset = startTouch.clientY - li.getBoundingClientRect().top;
+        let translate = 0;
+
+        function follow(touchY) {
+            const naturalTop = li.getBoundingClientRect().top - translate;
+            translate = touchY - grabOffset - naturalTop;
+            li.style.transform = 'translateY(' + translate + 'px) scale(1.02)';
+        }
+
+        function onMove(e) {
+            e.preventDefault();
+            const touchY = e.touches[0].clientY;
+            moveDraggedRow(touchY, true);
+            trackShift(e.touches[0].clientX);
+            follow(touchY);
+        }
+        function onEnd() {
+            document.removeEventListener('touchmove', onMove);
+            document.removeEventListener('touchend', onEnd);
+            document.removeEventListener('touchcancel', onEnd);
+            // Retour en douceur dans son emplacement
+            li.classList.add('flip-move');
+            li.style.transform = '';
+            li.addEventListener('transitionend', function settle() {
+                li.removeEventListener('transitionend', settle);
+                if (!li.classList.contains('dragging')) return;
+                li.classList.remove('flip-move', 'touch-dragging');
+                endDrag(li);
+            });
+            // Filet de sécurité si transitionend ne se déclenche pas
+            setTimeout(function () {
+                if (li.classList.contains('dragging')) {
+                    li.classList.remove('flip-move', 'touch-dragging');
+                    endDrag(li);
+                }
+            }, 300);
+        }
+        document.addEventListener('touchmove', onMove, { passive: false });
+        document.addEventListener('touchend', onEnd);
+        document.addEventListener('touchcancel', onEnd);
+    }
+
+    async function sendOrderFromDom() {
+        const order = [];
+        const parents = {};
+        // Le parent d'une sous-tâche = la dernière tâche principale au-dessus d'elle
+        let lastTop = null;
+        for (const li of list.querySelectorAll('.item-row')) {
+            const id = parseInt(li.dataset.id, 10);
+            const isChild = li.classList.contains('child') && lastTop !== null;
+            if (!li.classList.contains('checked')) {
+                order.push(id);
+                parents[id] = isChild ? lastTop : null;
+            }
+            if (!isChild) lastTop = id;
+        }
+        try {
+            render(await api('/reorder', { order: order, parents: parents }));
+        } catch (e) {
+            showToast(e.message);
+        }
+    }
+
+    async function assignPrompt(item) {
+        const name = await tbModal.prompt('Affecter « ' + item.label + ' » à :', item.assignedTo || '',
+            { title: 'Affecter la tâche', okLabel: 'Affecter', placeholder: 'Nom de la personne' });
+        if (name === null) return;
+        assignItem(item, name.trim());
+    }
+
+    async function assignItem(item, assignedTo) {
+        try {
+            render(await api('/item/' + item.id + '/assign', { assignedTo: assignedTo }));
+        } catch (e) {
+            showToast(e.message);
+        }
+    }
+
+    async function editItem(item) {
+        const label = await tbModal.prompt('Nouveau libellé :', item.label,
+            { title: 'Modifier l\'élément', okLabel: 'Enregistrer' });
+        if (label === null || label.trim() === '' || label.trim() === item.label) return;
+        try {
+            render(await api('/item/' + item.id + '/edit', { label: label.trim() }));
+        } catch (e) {
+            showToast(e.message);
+        }
+    }
+
+    async function deleteItem(item) {
+        if (!await tbModal.confirm('Supprimer « ' + item.label + ' » ?', { title: 'Supprimer l\'élément', okLabel: 'Supprimer' })) return;
+        try {
+            render(await api('/item/' + item.id + '/delete', {}));
+        } catch (e) {
+            showToast(e.message);
+        }
+    }
+
+    document.getElementById('add-form').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const labelInput = document.getElementById('new-item-label');
+        const label = labelInput.value.trim();
+        if (!label) return;
+        const name = requireName();
+        if (!name) return;
+        try {
+            render(await api('/item/add', { label: label, name: name }));
+            labelInput.value = '';
+            labelInput.focus();
+        } catch (e) {
+            showToast(e.message);
+        }
+    });
+
+    // Éléments supprimés : bouton visible seulement s'il y en a, restauration par le créateur
+    const deletedBtn = document.getElementById('deleted-btn');
+    const deletedPanel = document.getElementById('deleted-panel');
+    deletedBtn.addEventListener('click', function () {
+        deletedPanel.hidden = !deletedPanel.hidden;
+        if (!deletedPanel.hidden) renderDeleted();
+    });
+
+    function renderDeleted() {
+        const items = currentData.deletedItems || [];
+        deletedBtn.hidden = items.length === 0;
+        deletedBtn.textContent = '🗑️ Voir les éléments supprimés (' + items.length + ')';
+        if (items.length === 0) deletedPanel.hidden = true;
+        if (deletedPanel.hidden) return;
+
+        const deletedList = document.getElementById('deleted-list');
+        deletedList.innerHTML = '';
+        for (const item of items) {
+            const li = document.createElement('li');
+            li.className = 'item-row checked';
+
+            const main = document.createElement('div');
+            main.className = 'item-main';
+            const label = document.createElement('div');
+            label.className = 'item-label';
+            label.textContent = item.label;
+            const meta = document.createElement('div');
+            meta.className = 'item-meta';
+            const info = document.createElement('span');
+            info.innerHTML = 'Ajouté par <span class="who added"></span> — supprimé le ' + item.deletedAt
+                + (item.deletedBy ? ' par <span class="who deleted"></span>' : '');
+            info.querySelector('.who.added').textContent = item.addedBy;
+            if (item.deletedBy) info.querySelector('.who.deleted').textContent = item.deletedBy;
+            meta.appendChild(info);
+            main.appendChild(label);
+            main.appendChild(meta);
+            li.appendChild(main);
+
+            if (CAN_DELETE) {
+                const restore = document.createElement('button');
+                restore.className = 'btn-assign';
+                restore.textContent = 'Restaurer';
+                restore.addEventListener('click', async function () {
+                    try {
+                        render(await api('/item/' + item.id + '/restore', {}));
+                    } catch (e) {
+                        showToast(e.message);
+                    }
+                });
+                li.appendChild(restore);
+            }
+
+            deletedList.appendChild(li);
+        }
+    }
+
+    // Panneau d'analyse : classement des participants par activité (ajouts + cochages)
+    const analyzePanel = document.getElementById('analyze-panel');
+    document.getElementById('analyze-btn').addEventListener('click', function () {
+        analyzePanel.hidden = !analyzePanel.hidden;
+        if (!analyzePanel.hidden) renderStats();
+    });
+
+    function renderStats() {
+        const stats = new Map(); // nom → {added, checked, todo}
+        function entry(name) {
+            if (!stats.has(name)) stats.set(name, { added: 0, checked: 0, todo: 0 });
+            return stats.get(name);
+        }
+        for (const item of currentData.items) {
+            if (item.addedBy) entry(item.addedBy).added++;
+            if (item.checked && item.checkedBy) entry(item.checkedBy).checked++;
+            if (!item.checked && item.assignedTo) entry(item.assignedTo).todo++;
+        }
+
+        const ranked = Array.from(stats.entries())
+            .map(([name, s]) => ({ name: name, ...s, activity: s.added + s.checked }))
+            .sort((a, b) => b.activity - a.activity || a.name.localeCompare(b.name, 'fr'));
+        const maxActivity = Math.max(1, ...ranked.map(r => r.activity));
+        const medals = ['🥇', '🥈', '🥉'];
+
+        const body = document.getElementById('stats-body');
+        body.innerHTML = '';
+        ranked.forEach(function (r, index) {
+            const tr = document.createElement('tr');
+
+            const tdName = document.createElement('td');
+            tdName.className = 'who';
+            tdName.textContent = (medals[index] ? medals[index] + ' ' : '') + r.name;
+            tr.appendChild(tdName);
+
+            for (const value of [r.added, r.checked, r.todo]) {
+                const td = document.createElement('td');
+                td.textContent = value;
+                tr.appendChild(td);
+            }
+
+            const tdActivity = document.createElement('td');
+            const bar = document.createElement('span');
+            bar.className = 'stats-bar';
+            bar.style.width = Math.round(r.activity / maxActivity * 60) + 'px';
+            tdActivity.appendChild(bar);
+            tdActivity.appendChild(document.createTextNode(String(r.activity)));
+            tr.appendChild(tdActivity);
+
+            body.appendChild(tr);
+        });
+    }
+
+    // Rafraîchissement périodique pour voir les actions des autres participants
+    // (suspendu pendant un glisser-déposer en cours)
+    async function refresh() {
+        if (list.querySelector('.dragging')) return;
+        try { render(await api('/data')); } catch (e) { /* silencieux */ }
+    }
+    refresh();
+    setInterval(refresh, 8000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,22 @@
+# Surcouche de DÉVELOPPEMENT, chargée automatiquement par `docker compose`.
+# Ne jamais la charger en prod (voir COMPOSE_FILE dans .env.example).
+services:
+  nginx:
+    ports:
+      - "${HTTP_PORT:-8090}:80"
+
+  mariadb:
+    ports:
+      - "${DB_PORT:-3317}:3306"
+
+  # Capture tous les mails envoyés par l'app : http://localhost:8035
+  mailpit:
+    image: axllent/mailpit
+    container_name: tableaublanc_mailpit
+    ports:
+      - "${MAILPIT_PORT:-8035}:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    networks:
+      - tableaublanc

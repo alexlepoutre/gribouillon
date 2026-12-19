@@ -1,0 +1,8 @@
+# Infra
+/.env
+
+# Outils / OS
+.DS_Store
+.idea/
+.vscode/
+/.claude/settings.local.json

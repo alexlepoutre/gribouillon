@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>{% block title %}Gribouillon{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --danger: #ef4444;
+            --success: #22c55e;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+        .navbar {
+            background: var(--card);
+            border-bottom: 1px solid var(--border);
+            padding: 0.75rem 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .navbar-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.55rem;
+            font-weight: 700;
+            font-size: 1.25rem;
+            color: var(--primary);
+            text-decoration: none;
+        }
+        .navbar-brand img { height: 26px; width: 26px; }
+        .navbar-right {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .navbar-user { color: var(--text-muted); font-size: 0.875rem; }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border);
+            background: var(--card);
+            color: var(--text);
+            font-size: 0.875rem;
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.15s;
+        }
+        .btn:hover { background: var(--bg); }
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-danger { background: var(--danger); color: white; border-color: var(--danger); }
+        .btn-danger:hover { opacity: 0.9; }
+        .btn-sm { padding: 0.25rem 0.75rem; font-size: 0.8rem; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem; }
+        .flash-success {
+            background: #dcfce7;
+            color: #166534;
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            margin-bottom: 1rem;
+        }
+        .flash-error {
+            background: #fef2f2;
+            color: #991b1b;
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            margin-bottom: 1rem;
+        }
+        .tb-modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 1rem;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+        .tb-modal-overlay.visible { opacity: 1; }
+        .tb-modal {
+            background: var(--card);
+            border-radius: 1rem;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+            padding: 1.5rem;
+            width: 100%;
+            max-width: 420px;
+            transform: translateY(12px) scale(0.97);
+            transition: transform 0.15s ease;
+        }
+        .tb-modal-overlay.visible .tb-modal { transform: translateY(0) scale(1); }
+        .tb-modal-title {
+            font-weight: 700;
+            font-size: 1.05rem;
+            margin-bottom: 0.5rem;
+        }
+        .tb-modal-message {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            line-height: 1.45;
+            margin-bottom: 1rem;
+            overflow-wrap: break-word;
+        }
+        .tb-modal-input {
+            width: 100%;
+            padding: 0.55rem 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            font-size: 0.9rem;
+            margin-bottom: 1rem;
+            background: var(--bg);
+            color: var(--text);
+        }
+        .tb-modal-input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+        .tb-modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.5rem;
+        }
+    </style>
+    <script>
+    // Popins réutilisables remplaçant confirm() / prompt() natifs.
+    // tbModal.confirm(message, {title, okLabel, danger}) → Promise<bool>
+    // tbModal.prompt(message, defaultValue, {title, okLabel}) → Promise<string|null>
+    window.tbModal = (function () {
+        function open(options) {
+            return new Promise(function (resolve) {
+                const overlay = document.createElement('div');
+                overlay.className = 'tb-modal-overlay';
+
+                const modal = document.createElement('div');
+                modal.className = 'tb-modal';
+
+                const title = document.createElement('div');
+                title.className = 'tb-modal-title';
+                title.textContent = options.title;
+                modal.appendChild(title);
+
+                if (options.message) {
+                    const message = document.createElement('div');
+                    message.className = 'tb-modal-message';
+                    message.textContent = options.message;
+                    modal.appendChild(message);
+                }
+
+                let input = null;
+                if (options.withInput) {
+                    input = document.createElement('input');
+                    input.type = 'text';
+                    input.className = 'tb-modal-input';
+                    input.maxLength = options.maxLength || 100;
+                    input.value = options.defaultValue || '';
+                    if (options.placeholder) input.placeholder = options.placeholder;
+                    modal.appendChild(input);
+                }
+
+                const actions = document.createElement('div');
+                actions.className = 'tb-modal-actions';
+                const cancelBtn = document.createElement('button');
+                cancelBtn.type = 'button';
+                cancelBtn.className = 'btn';
+                cancelBtn.textContent = 'Annuler';
+                const okBtn = document.createElement('button');
+                okBtn.type = 'button';
+                okBtn.className = options.danger ? 'btn btn-danger' : 'btn btn-primary';
+                okBtn.textContent = options.okLabel || 'Valider';
+                actions.appendChild(cancelBtn);
+                actions.appendChild(okBtn);
+                modal.appendChild(actions);
+
+                overlay.appendChild(modal);
+                document.body.appendChild(overlay);
+                requestAnimationFrame(() => overlay.classList.add('visible'));
+
+                function close(result) {
+                    overlay.classList.remove('visible');
+                    document.removeEventListener('keydown', onKey);
+                    setTimeout(() => overlay.remove(), 160);
+                    resolve(result);
+                }
+                function ok() { close(options.withInput ? input.value : true); }
+                function cancel() { close(options.withInput ? null : false); }
+                function onKey(e) {
+                    if (e.key === 'Escape') cancel();
+                    if (e.key === 'Enter' && (options.withInput ? e.target === input : true)) ok();
+                }
+
+                okBtn.addEventListener('click', ok);
+                cancelBtn.addEventListener('click', cancel);
+                overlay.addEventListener('click', e => { if (e.target === overlay) cancel(); });
+                document.addEventListener('keydown', onKey);
+                (input || okBtn).focus();
+                if (input) input.select();
+            });
+        }
+
+        return {
+            confirm: (message, opts) => open(Object.assign({
+                title: 'Confirmation', message: message, okLabel: 'Confirmer', danger: true
+            }, opts)),
+            prompt: (message, defaultValue, opts) => open(Object.assign({
+                title: 'Saisie', message: message, withInput: true, defaultValue: defaultValue
+            }, opts))
+        };
+    })();
+
+    // Les formulaires marqués data-confirm passent par la popin
+    document.addEventListener('submit', function (event) {
+        const form = event.target.closest('form[data-confirm]');
+        if (!form || form.dataset.confirmed === '1') return;
+        event.preventDefault();
+        tbModal.confirm(form.dataset.confirm).then(function (ok) {
+            if (ok) {
+                form.dataset.confirmed = '1';
+                form.submit();
+            }
+        });
+    });
+    </script>
+    {% block stylesheets %}{% endblock %}
+</head>
+<body>
+    {% block body %}{% endblock %}
+    {% block javascripts %}{% endblock %}
+</body>
+</html>

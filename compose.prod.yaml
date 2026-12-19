@@ -1,0 +1,28 @@
+# Surcouche de PRODUCTION (Traefik + HTTPS).
+# Activée sur le serveur via COMPOSE_FILE=compose.yaml:compose.prod.yaml (.env racine).
+services:
+  nginx:
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-network"
+      - "traefik.http.routers.tableaublanc.rule=Host(`gribouillon.fr`)"
+      - "traefik.http.routers.tableaublanc.entrypoints=websecure"
+      - "traefik.http.routers.tableaublanc.tls=true"
+      - "traefik.http.routers.tableaublanc.tls.certresolver=letsencrypt"
+      - "traefik.http.services.tableaublanc.loadbalancer.server.port=80"
+      # www + ancienne URL → redirection permanente vers gribouillon.fr
+      - "traefik.http.routers.tableaublanc-redirect.rule=Host(`www.gribouillon.fr`) || Host(`tb.v1.re7itroom.fr`)"
+      - "traefik.http.routers.tableaublanc-redirect.entrypoints=websecure"
+      - "traefik.http.routers.tableaublanc-redirect.tls=true"
+      - "traefik.http.routers.tableaublanc-redirect.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.tableaublanc-redirect.middlewares=tableaublanc-to-apex"
+      - "traefik.http.middlewares.tableaublanc-to-apex.redirectregex.regex=^https?://[^/]+/(.*)"
+      - "traefik.http.middlewares.tableaublanc-to-apex.redirectregex.replacement=https://gribouillon.fr/$${1}"
+      - "traefik.http.middlewares.tableaublanc-to-apex.redirectregex.permanent=true"
+    networks:
+      - tableaublanc
+      - traefik-network
+
+networks:
+  traefik-network:
+    external: true

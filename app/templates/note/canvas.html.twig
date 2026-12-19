@@ -1,0 +1,1196 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ note ? note.title : 'Nouveau tableau' }} - Gribouillon{% endblock %}
+
+{% block stylesheets %}
+<style>
+    body { overflow: hidden; background: #f0f0f0; }
+    .canvas-wrapper {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+    }
+    #mainCanvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+    }
+
+    /* Toolbar */
+    .toolbar {
+        position: fixed;
+        bottom: 1.5rem;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        padding: 0.5rem 0.75rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        z-index: 200;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+    .toolbar-divider {
+        width: 1px;
+        height: 24px;
+        background: var(--border);
+        margin: 0 0.25rem;
+    }
+    .tool-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: 0.5rem;
+        border: 2px solid transparent;
+        background: var(--bg);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1rem;
+        transition: all 0.15s;
+    }
+    .tool-btn:hover { border-color: var(--primary); }
+    .tool-btn.active { border-color: var(--primary); background: #eef2ff; }
+    .color-btn {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 3px solid transparent;
+        cursor: pointer;
+        transition: all 0.15s;
+    }
+    .color-btn:hover { transform: scale(1.15); }
+    .color-btn.active { border-color: var(--primary); box-shadow: 0 0 0 2px white, 0 0 0 4px var(--primary); }
+    .size-slider {
+        width: 80px;
+        accent-color: var(--primary);
+    }
+    .size-label {
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        min-width: 28px;
+        text-align: center;
+    }
+
+    /* Top bar */
+    .canvas-topbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        background: rgba(255,255,255,0.92);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+        padding: 0.5rem 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        z-index: 200;
+    }
+    .canvas-title-input {
+        border: none;
+        font-size: 1rem;
+        font-weight: 600;
+        outline: none;
+        background: transparent;
+        width: 200px;
+    }
+    .zoom-info {
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        padding: 0.25rem 0.5rem;
+        background: var(--bg);
+        border-radius: 0.25rem;
+    }
+    .save-indicator {
+        font-size: 0.75rem;
+        color: var(--text-muted);
+    }
+    .save-indicator.saved { color: var(--success); }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="canvas-topbar">
+    <div style="display:flex;align-items:center;gap:0.75rem;">
+        <a href="{{ app.user ? path('app_dashboard') : path('app_home') }}" class="btn btn-sm">Retour</a>
+        <input type="text" class="canvas-title-input" id="noteTitle" value="{{ note ? note.title : '' }}" placeholder="Titre...">
+    </div>
+    <div style="display:flex;align-items:center;gap:1rem;">
+        {% if app.user %}{% include 'note/_collaboration.html.twig' %}{% endif %}
+        <span class="save-indicator" id="saveStatus">
+            {% if app.user %}Sauvegardé{% else %}<a href="{{ path('app_register') }}" style="color:var(--primary);text-decoration:none;">Créez un compte</a> pour sauvegarder{% endif %}
+        </span>
+        <button class="btn btn-sm" id="fitBtn" title="Dézoomer pour voir tout le dessin">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+            Tout afficher
+        </button>
+        <span class="zoom-info" id="zoomInfo">100%</span>
+    </div>
+</div>
+
+<div class="canvas-wrapper" id="canvasWrapper">
+    <canvas id="mainCanvas"></canvas>
+</div>
+
+<div class="toolbar" id="toolbar">
+    <button class="tool-btn active" data-tool="pen" title="Stylo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
+    </button>
+    <button class="tool-btn" data-tool="eraser" title="Gomme">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20H7L3 16c-.8-.8-.8-2 0-2.8L14.8 1.4c.8-.8 2-.8 2.8 0l5 5c.8.8.8 2 0 2.8L12 20"/><path d="M6 11l7 7"/></svg>
+    </button>
+    <button class="tool-btn" data-tool="line" title="Ligne droite">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="20" x2="20" y2="4"/></svg>
+    </button>
+    <button class="tool-btn" data-tool="hand" title="Main : déplacer la vue sans dessiner">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="m7 15-1.76-1.76a2 2 0 0 0-2.83 2.82l3.6 3.6A8 8 0 0 0 12 22h2a8 8 0 0 0 8-8V7a2 2 0 0 0-4 0v5"/></svg>
+    </button>
+    <button class="tool-btn" data-tool="lasso" title="Lasso : entourer une zone pour tout y effacer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><circle cx="5" cy="18" r="3"/></svg>
+    </button>
+    <div class="toolbar-divider"></div>
+
+    <button class="color-btn active" data-color="#1e293b" style="background:#1e293b;" title="Noir"></button>
+    <button class="color-btn" data-color="#ef4444" style="background:#ef4444;" title="Rouge"></button>
+    <button class="color-btn" data-color="#3b82f6" style="background:#3b82f6;" title="Bleu"></button>
+    <button class="color-btn" data-color="#22c55e" style="background:#22c55e;" title="Vert"></button>
+    <button class="color-btn" data-color="#f59e0b" style="background:#f59e0b;" title="Orange"></button>
+    <button class="color-btn" data-color="#8b5cf6" style="background:#8b5cf6;" title="Violet"></button>
+    <button class="color-btn" data-color="#ffffff" style="background:#ffffff;border:2px solid #ccc;" title="Blanc"></button>
+
+    <div class="toolbar-divider"></div>
+    <span class="size-label" id="sizeLabel">3px</span>
+    <input type="range" class="size-slider" id="sizeSlider" min="1" max="50" value="3">
+    <div class="toolbar-divider"></div>
+    <button class="tool-btn" id="undoBtn" title="Annuler">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+    </button>
+    <button class="tool-btn" id="clearBtn" title="Tout effacer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    </button>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+(function() {
+    let noteId = {{ note ? note.id : 'null' }};
+    const isLoggedIn = {{ app.user ? 'true' : 'false' }};
+    const initialData = {{ note ? note.canvasData|json_encode|raw : 'null' }};
+
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+    const wrapper = document.getElementById('canvasWrapper');
+    const titleEl = document.getElementById('noteTitle');
+    const saveStatusEl = document.getElementById('saveStatus');
+    const zoomInfoEl = document.getElementById('zoomInfo');
+    const sizeSlider = document.getElementById('sizeSlider');
+    const sizeLabel = document.getElementById('sizeLabel');
+
+    // State
+    let strokes = [];
+    let currentStroke = null;
+    let tool = 'pen';
+    let color = '#1e293b';
+    let penSize = 3;
+
+    // View transform
+    let viewX = 0, viewY = 0, zoom = 1;
+
+    // Interaction
+    let isPanning = false;
+    let panStartX = 0, panStartY = 0;
+    let panStartViewX = 0, panStartViewY = 0;
+    let isDrawing = false;
+
+    // Multi-touch tracking
+    let activePointers = new Map(); // pointerId -> {x, y, type}
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+    let penDetected = false;
+
+    // Line tool state
+    let lineStartPoint = null; // {x, y} in world coords
+    let lineEndPoint = null;
+
+    // Lasso state
+    let lassoPoints = null; // points monde du tracé de lasso en cours
+
+    // Dernière position de mon pointeur, en coordonnées monde, transmise aux
+    // autres pour qu'ils voient où je suis sur le tableau.
+    let myPointer = null;
+
+    // Chaque trait porte un identifiant : c'est lui qui permet de fusionner les
+    // dessins de plusieurs personnes sans doublon ni trait ressuscité.
+    let syncedIds = new Set();   // traits déjà connus du serveur
+    let deletedIds = [];         // effacés ici, pas encore transmis
+    let undeletedIds = [];       // remis par une annulation, pas encore transmis
+
+    function newStrokeId() {
+        return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    function markDeleted(id) {
+        if (!id) return;
+        const pending = undeletedIds.indexOf(id);
+        if (pending !== -1) undeletedIds.splice(pending, 1);
+        if (deletedIds.indexOf(id) === -1) deletedIds.push(id);
+    }
+
+    function markRestored(id) {
+        if (!id) return;
+        const pending = deletedIds.indexOf(id);
+        if (pending !== -1) deletedIds.splice(pending, 1);
+        if (undeletedIds.indexOf(id) === -1) undeletedIds.push(id);
+    }
+
+    // Historique des actions pour Annuler (ajout, effacement lasso, tout effacer)
+    const history = [];
+    function pushHistory(action) {
+        history.push(action);
+        if (history.length > 100) history.shift();
+    }
+
+    // Save
+    let saveTimeout = null;
+    let dirty = false;
+
+    // ----- Canvas resize -----
+    function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = wrapper.clientWidth * dpr;
+        canvas.height = wrapper.clientHeight * dpr;
+        canvas.style.width = wrapper.clientWidth + 'px';
+        canvas.style.height = wrapper.clientHeight + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        redraw();
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    // ----- Coordinate conversion -----
+    function screenToWorld(sx, sy) {
+        return {
+            x: (sx - wrapper.clientWidth / 2) / zoom + viewX,
+            y: (sy - wrapper.clientHeight / 2) / zoom + viewY
+        };
+    }
+    function worldToScreen(wx, wy) {
+        return {
+            x: (wx - viewX) * zoom + wrapper.clientWidth / 2,
+            y: (wy - viewY) * zoom + wrapper.clientHeight / 2
+        };
+    }
+
+    // ----- Drawing -----
+    function redraw() {
+        ctx.clearRect(0, 0, wrapper.clientWidth, wrapper.clientHeight);
+        drawGrid();
+        for (const stroke of strokes) drawStroke(stroke);
+        if (currentStroke) drawStroke(currentStroke);
+        // Line preview
+        if (tool === 'line' && lineStartPoint && lineEndPoint) {
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = color;
+            ctx.lineWidth = Math.max(1, penSize);
+            const p0 = worldToScreen(lineStartPoint.x, lineStartPoint.y);
+            const p1 = worldToScreen(lineEndPoint.x, lineEndPoint.y);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+            ctx.restore();
+        }
+        // Aperçu du lasso
+        if (lassoPoints && lassoPoints.length > 1) {
+            ctx.save();
+            ctx.beginPath();
+            const s0 = worldToScreen(lassoPoints[0].x, lassoPoints[0].y);
+            ctx.moveTo(s0.x, s0.y);
+            for (let i = 1; i < lassoPoints.length; i++) {
+                const s = worldToScreen(lassoPoints[i].x, lassoPoints[i].y);
+                ctx.lineTo(s.x, s.y);
+            }
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.08)';
+            ctx.fill();
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 4]);
+            ctx.stroke();
+            ctx.restore();
+        }
+        drawRemoteCursors();
+    }
+
+    // ----- Curseurs des autres personnes -----
+    // Les positions arrivent par à-coups, au rythme de la synchronisation : on
+    // les rejoint en glissant, pour que le curseur de l'autre ait l'air vivant.
+    const remoteCursors = new Map(); // nom -> {x, y, tx, ty, color}
+    let cursorAnimation = null;
+
+    function setRemoteCursors(people) {
+        const seen = new Set();
+
+        for (const person of people || []) {
+            const cursor = person.cursor || {};
+            if (typeof cursor.x !== 'number' || typeof cursor.y !== 'number') continue;
+
+            seen.add(person.name);
+            const known = remoteCursors.get(person.name);
+            if (known) {
+                known.tx = cursor.x;
+                known.ty = cursor.y;
+            } else {
+                remoteCursors.set(person.name, {
+                    x: cursor.x, y: cursor.y, tx: cursor.x, ty: cursor.y,
+                    color: tbPresence.colorFor(person.name)
+                });
+            }
+        }
+
+        for (const name of Array.from(remoteCursors.keys())) {
+            if (!seen.has(name)) remoteCursors.delete(name);
+        }
+
+        animateCursors();
+    }
+
+    function animateCursors() {
+        if (cursorAnimation) return;
+
+        cursorAnimation = requestAnimationFrame(function step() {
+            let moving = false;
+            for (const cursor of remoteCursors.values()) {
+                cursor.x += (cursor.tx - cursor.x) * 0.18;
+                cursor.y += (cursor.ty - cursor.y) * 0.18;
+                if (Math.abs(cursor.tx - cursor.x) > 0.5 || Math.abs(cursor.ty - cursor.y) > 0.5) {
+                    moving = true;
+                }
+            }
+            redraw();
+            cursorAnimation = moving ? requestAnimationFrame(step) : null;
+        });
+    }
+
+    function drawRemoteCursors() {
+        if (remoteCursors.size === 0) return;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const [name, cursor] of remoteCursors) {
+            const point = worldToScreen(cursor.x, cursor.y);
+
+            // Flèche
+            ctx.beginPath();
+            ctx.moveTo(point.x, point.y);
+            ctx.lineTo(point.x, point.y + 16);
+            ctx.lineTo(point.x + 4, point.y + 12);
+            ctx.lineTo(point.x + 10, point.y + 17);
+            ctx.lineTo(point.x + 12, point.y + 15);
+            ctx.lineTo(point.x + 6, point.y + 10.5);
+            ctx.lineTo(point.x + 11, point.y + 9);
+            ctx.closePath();
+            ctx.fillStyle = cursor.color;
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fill();
+
+            // Étiquette au nom de la personne
+            ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            const width = ctx.measureText(name).width + 12;
+            const boxX = point.x + 12;
+            const boxY = point.y + 16;
+            ctx.beginPath();
+            ctx.roundRect ? ctx.roundRect(boxX, boxY, width, 18, 5) : ctx.rect(boxX, boxY, width, 18);
+            ctx.fillStyle = cursor.color;
+            ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.fillText(name, boxX + 6, boxY + 12.5);
+        }
+        ctx.restore();
+    }
+
+    function drawGrid() {
+        const gridSize = 50;
+        if (gridSize * zoom < 10) return;
+        ctx.save();
+        ctx.strokeStyle = '#e0e0e0';
+        ctx.lineWidth = 0.5;
+        const w = wrapper.clientWidth, h = wrapper.clientHeight;
+        const topLeft = screenToWorld(0, 0);
+        const bottomRight = screenToWorld(w, h);
+        const startX = Math.floor(topLeft.x / gridSize) * gridSize;
+        const startY = Math.floor(topLeft.y / gridSize) * gridSize;
+        ctx.beginPath();
+        for (let wx = startX; wx <= bottomRight.x; wx += gridSize) {
+            const s = worldToScreen(wx, 0);
+            ctx.moveTo(s.x, 0); ctx.lineTo(s.x, h);
+        }
+        for (let wy = startY; wy <= bottomRight.y; wy += gridSize) {
+            const s = worldToScreen(0, wy);
+            ctx.moveTo(0, s.y); ctx.lineTo(w, s.y);
+        }
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function drawStroke(stroke) {
+        if (stroke.points.length < 2) return;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (stroke.tool === 'eraser') ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = stroke.color;
+
+        // stroke.size was in screen-px at stroke.zoom
+        // world width = stroke.size / stroke.zoom
+        // current screen width = worldWidth * currentZoom
+        const worldWidth = stroke.size / stroke.zoom;
+        const baseScreenWidth = worldWidth * zoom;
+
+        // Draw segments with per-point pressure
+        for (let i = 1; i < stroke.points.length; i++) {
+            const p0 = worldToScreen(stroke.points[i-1].x, stroke.points[i-1].y);
+            const p1 = worldToScreen(stroke.points[i].x, stroke.points[i].y);
+            const pressure = stroke.points[i].pressure || 0.5;
+            ctx.lineWidth = Math.max(1, baseScreenWidth * pressure);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    // ----- Stroke helpers -----
+    function getPointerPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    function startStroke(x, y, pressure) {
+        const world = screenToWorld(x, y);
+        currentStroke = {
+            id: newStrokeId(),
+            points: [{ x: world.x, y: world.y, pressure: pressure || 0.5 }],
+            color: tool === 'eraser' ? '#000000' : color,
+            size: penSize,
+            zoom: zoom,
+            tool: tool
+        };
+        isDrawing = true;
+    }
+
+    function continueStroke(x, y, pressure) {
+        if (!currentStroke) return;
+        const world = screenToWorld(x, y);
+        currentStroke.points.push({ x: world.x, y: world.y, pressure: pressure || 0.5 });
+        redraw();
+    }
+
+    function endStroke() {
+        if (currentStroke && currentStroke.points.length > 1) {
+            strokes.push(currentStroke);
+            pushHistory({ type: 'add', stroke: currentStroke });
+            markDirty();
+        }
+        currentStroke = null;
+        isDrawing = false;
+    }
+
+    function cancelStroke() {
+        currentStroke = null;
+        lineStartPoint = null;
+        lineEndPoint = null;
+        lassoPoints = null;
+        isDrawing = false;
+        redraw();
+    }
+
+    // ----- Lasso : efface tous les tracés ayant un point dans la zone -----
+    function pointInPolygon(pt, poly) {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+            if ((yi > pt.y) !== (yj > pt.y) && pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi) {
+                inside = !inside;
+            }
+        }
+        return inside;
+    }
+
+    function applyLassoErase() {
+        const poly = lassoPoints;
+        lassoPoints = null;
+        isDrawing = false;
+        if (!poly || poly.length < 3) { redraw(); return; }
+        const removed = [];
+        for (let i = strokes.length - 1; i >= 0; i--) {
+            if (strokes[i].points.some(p => pointInPolygon(p, poly))) {
+                removed.unshift({ index: i, stroke: strokes[i] });
+                strokes.splice(i, 1);
+            }
+        }
+        if (removed.length) {
+            for (const item of removed) markDeleted(item.stroke.id);
+            pushHistory({ type: 'erase', items: removed });
+            markDirty();
+        }
+        redraw();
+    }
+
+    function undo() {
+        const action = history.pop();
+        if (!action) return;
+        if (action.type === 'add') {
+            const i = strokes.indexOf(action.stroke);
+            if (i !== -1) strokes.splice(i, 1);
+            markDeleted(action.stroke.id);
+        } else if (action.type === 'erase') {
+            for (const item of action.items) {
+                strokes.splice(item.index, 0, item.stroke);
+                markRestored(item.stroke.id);
+            }
+        } else if (action.type === 'clear') {
+            strokes = action.items;
+            for (const item of strokes) markRestored(item.id);
+        }
+        markDirty();
+        redraw();
+    }
+
+    // ----- Line tool wrappers -----
+    function doStart(x, y, pressure) {
+        if (tool === 'lasso') {
+            lassoPoints = [screenToWorld(x, y)];
+            isDrawing = true;
+        } else if (tool === 'line') {
+            const world = screenToWorld(x, y);
+            lineStartPoint = { x: world.x, y: world.y };
+            lineEndPoint = { x: world.x, y: world.y };
+            isDrawing = true;
+        } else {
+            startStroke(x, y, pressure);
+        }
+    }
+
+    function doMove(x, y, pressure) {
+        if (tool === 'lasso' && lassoPoints) {
+            lassoPoints.push(screenToWorld(x, y));
+            redraw();
+        } else if (tool === 'line' && lineStartPoint) {
+            const world = screenToWorld(x, y);
+            lineEndPoint = { x: world.x, y: world.y };
+            redraw();
+        } else {
+            continueStroke(x, y, pressure);
+        }
+    }
+
+    function doEnd() {
+        if (tool === 'lasso' && lassoPoints) {
+            applyLassoErase();
+            return;
+        }
+        if (tool === 'line' && lineStartPoint && lineEndPoint) {
+            const dx = lineEndPoint.x - lineStartPoint.x;
+            const dy = lineEndPoint.y - lineStartPoint.y;
+            if (dx * dx + dy * dy > 0.1) {
+                // Create a 2-point stroke (straight line)
+                const lineStroke = {
+                    id: newStrokeId(),
+                    points: [
+                        { x: lineStartPoint.x, y: lineStartPoint.y, pressure: 0.5 },
+                        { x: lineEndPoint.x, y: lineEndPoint.y, pressure: 0.5 }
+                    ],
+                    color: color,
+                    size: penSize,
+                    zoom: zoom,
+                    tool: 'pen'
+                };
+                strokes.push(lineStroke);
+                pushHistory({ type: 'add', stroke: lineStroke });
+                markDirty();
+            }
+            lineStartPoint = null;
+            lineEndPoint = null;
+            isDrawing = false;
+            redraw();
+        } else {
+            endStroke();
+        }
+    }
+
+    // ----- Pointer Events -----
+    // Strategy:
+    // - pen (Apple Pencil/stylus) -> always draws
+    // - touch: if pen was detected, single finger = pan. Otherwise single finger = draw.
+    //          two fingers = pinch zoom + pan (always)
+    // - mouse: left click = draw, shift+click or middle = pan, wheel = zoom
+
+    canvas.addEventListener('pointerdown', function(e) {
+        e.preventDefault();
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+
+        // Outil main : tout pointeur déplace la vue (sauf pincement à 2 doigts, géré plus bas)
+        if (tool === 'hand' && !(e.pointerType === 'touch' && [...activePointers.values()].filter(v => v.type === 'touch').length >= 2)) {
+            canvas.setPointerCapture(e.pointerId);
+            isPanning = true;
+            panStartX = e.clientX;
+            panStartY = e.clientY;
+            panStartViewX = viewX;
+            panStartViewY = viewY;
+            canvas.style.cursor = 'grabbing';
+            return;
+        }
+
+        if (e.pointerType === 'pen') {
+            penDetected = true;
+            canvas.setPointerCapture(e.pointerId);
+            const pos = getPointerPos(e);
+            doStart(pos.x, pos.y, e.pressure);
+            return;
+        }
+
+        if (e.pointerType === 'touch') {
+            canvas.setPointerCapture(e.pointerId);
+            const touchPointers = [...activePointers.entries()].filter(([,v]) => v.type === 'touch');
+
+            if (touchPointers.length >= 2) {
+                // Start pinch - cancel any ongoing drawing
+                if (isDrawing) cancelStroke();
+                isPanning = true;
+                const [, t1] = touchPointers[0];
+                const [, t2] = touchPointers[1];
+                pinchStartDist = Math.hypot(t2.x - t1.x, t2.y - t1.y);
+                pinchStartZoom = zoom;
+                panStartX = (t1.x + t2.x) / 2;
+                panStartY = (t1.y + t2.y) / 2;
+                panStartViewX = viewX;
+                panStartViewY = viewY;
+            } else if (touchPointers.length === 1) {
+                if (penDetected) {
+                    // Pen mode: single finger = pan
+                    isPanning = true;
+                    panStartX = e.clientX;
+                    panStartY = e.clientY;
+                    panStartViewX = viewX;
+                    panStartViewY = viewY;
+                } else {
+                    // No pen: single finger = draw
+                    const pos = getPointerPos(e);
+                    doStart(pos.x, pos.y, 0.5);
+                }
+            }
+            return;
+        }
+
+        // Mouse
+        if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
+            isPanning = true;
+            panStartX = e.clientX;
+            panStartY = e.clientY;
+            panStartViewX = viewX;
+            panStartViewY = viewY;
+            canvas.style.cursor = 'grab';
+        } else if (e.button === 0) {
+            canvas.setPointerCapture(e.pointerId);
+            const pos = getPointerPos(e);
+            doStart(pos.x, pos.y, e.pressure > 0 ? e.pressure : 0.5);
+        }
+    });
+
+    canvas.addEventListener('pointermove', function(e) {
+        e.preventDefault();
+
+        // Position transmise aux autres : là où se trouve mon pointeur sur le
+        // tableau, indépendamment du zoom et du cadrage de chacun.
+        const pointer = getPointerPos(e);
+        const world = screenToWorld(pointer.x, pointer.y);
+        myPointer = { x: Math.round(world.x * 100) / 100, y: Math.round(world.y * 100) / 100 };
+
+        if (activePointers.has(e.pointerId)) {
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+        }
+
+        // Déplacement au stylet (outil main)
+        if (e.pointerType === 'pen' && isPanning) {
+            const dx = (e.clientX - panStartX) / zoom;
+            const dy = (e.clientY - panStartY) / zoom;
+            viewX = panStartViewX - dx;
+            viewY = panStartViewY - dy;
+            redraw();
+            return;
+        }
+
+        // Pen drawing
+        if (e.pointerType === 'pen' && isDrawing) {
+            const pos = getPointerPos(e);
+            doMove(pos.x, pos.y, e.pressure);
+            return;
+        }
+
+        // Touch pinch zoom
+        if (e.pointerType === 'touch') {
+            const touchPointers = [...activePointers.entries()].filter(([,v]) => v.type === 'touch');
+            if (touchPointers.length >= 2 && isPanning) {
+                const [, t1] = touchPointers[0];
+                const [, t2] = touchPointers[1];
+                const newDist = Math.hypot(t2.x - t1.x, t2.y - t1.y);
+                const midX = (t1.x + t2.x) / 2;
+                const midY = (t1.y + t2.y) / 2;
+
+                const newZoom = Math.min(Math.max(pinchStartZoom * (newDist / pinchStartDist), 0.002), 20);
+                const dx = (midX - panStartX) / newZoom;
+                const dy = (midY - panStartY) / newZoom;
+
+                zoom = newZoom;
+                viewX = panStartViewX - dx;
+                viewY = panStartViewY - dy;
+                updateZoomInfo();
+                redraw();
+                return;
+            }
+
+            // Single touch
+            if (touchPointers.length === 1) {
+                if (isPanning) {
+                    const dx = (e.clientX - panStartX) / zoom;
+                    const dy = (e.clientY - panStartY) / zoom;
+                    viewX = panStartViewX - dx;
+                    viewY = panStartViewY - dy;
+                    redraw();
+                } else if (isDrawing) {
+                    const pos = getPointerPos(e);
+                    doMove(pos.x, pos.y, 0.5);
+                }
+                return;
+            }
+        }
+
+        // Mouse pan
+        if (isPanning && e.pointerType === 'mouse') {
+            const dx = (e.clientX - panStartX) / zoom;
+            const dy = (e.clientY - panStartY) / zoom;
+            viewX = panStartViewX - dx;
+            viewY = panStartViewY - dy;
+            redraw();
+            return;
+        }
+
+        // Mouse draw
+        if (isDrawing && e.pointerType === 'mouse') {
+            const pos = getPointerPos(e);
+            doMove(pos.x, pos.y, e.pressure > 0 ? e.pressure : 0.5);
+        }
+    });
+
+    canvas.addEventListener('pointerup', function(e) {
+        e.preventDefault();
+        activePointers.delete(e.pointerId);
+
+        if (e.pointerType === 'pen') {
+            if (isDrawing) doEnd();
+            if (isPanning) {
+                isPanning = false;
+                canvas.style.cursor = toolCursor();
+            }
+            return;
+        }
+
+        if (e.pointerType === 'touch') {
+            const touchPointers = [...activePointers.entries()].filter(([,v]) => v.type === 'touch');
+            if (touchPointers.length < 2) isPanning = false;
+            if (touchPointers.length === 0) {
+                if (isDrawing) doEnd();
+                isPanning = false;
+                canvas.style.cursor = toolCursor();
+            }
+            return;
+        }
+
+        // Mouse
+        if (isPanning) {
+            isPanning = false;
+            canvas.style.cursor = toolCursor();
+        } else if (isDrawing) {
+            doEnd();
+        }
+    });
+
+    // Pointeur sorti du tableau : mon curseur disparaît chez les autres.
+    canvas.addEventListener('pointerleave', function() { myPointer = null; });
+
+    canvas.addEventListener('pointercancel', function(e) {
+        activePointers.delete(e.pointerId);
+        isPanning = false;
+        if (isDrawing) cancelStroke();
+    });
+
+    // ----- Mouse wheel zoom -----
+    canvas.addEventListener('wheel', function(e) {
+        e.preventDefault();
+        const pos = getPointerPos(e);
+        const worldBefore = screenToWorld(pos.x, pos.y);
+        const factor = e.deltaY > 0 ? 0.9 : 1.1;
+        zoom = Math.min(Math.max(zoom * factor, 0.002), 50);
+        const worldAfter = screenToWorld(pos.x, pos.y);
+        viewX += worldBefore.x - worldAfter.x;
+        viewY += worldBefore.y - worldAfter.y;
+        updateZoomInfo();
+        redraw();
+    }, { passive: false });
+
+    function updateZoomInfo() {
+        zoomInfoEl.textContent = Math.round(zoom * 100) + '%';
+    }
+
+    // ----- Tout afficher : recadre la vue sur l'ensemble des tracés -----
+    function zoomToFit() {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const stroke of strokes) {
+            if (stroke.tool === 'eraser') continue;
+            for (const p of stroke.points) {
+                if (p.x < minX) minX = p.x;
+                if (p.x > maxX) maxX = p.x;
+                if (p.y < minY) minY = p.y;
+                if (p.y > maxY) maxY = p.y;
+            }
+        }
+        if (minX === Infinity) {
+            viewX = 0; viewY = 0; zoom = 1;
+        } else {
+            // Marge pour que le contenu ne soit pas masqué par les barres
+            const pad = 70;
+            const w = wrapper.clientWidth, h = wrapper.clientHeight;
+            const rangeX = (maxX - minX) || 1;
+            const rangeY = (maxY - minY) || 1;
+            zoom = Math.min((w - pad * 2) / rangeX, (h - pad * 2) / rangeY);
+            zoom = Math.min(Math.max(zoom, 0.002), 50);
+            viewX = (minX + maxX) / 2;
+            viewY = (minY + maxY) / 2;
+        }
+        updateZoomInfo();
+        redraw();
+    }
+    document.getElementById('fitBtn').addEventListener('click', zoomToFit);
+
+    // Prevent Safari gestures
+    canvas.addEventListener('gesturestart', e => e.preventDefault());
+    canvas.addEventListener('gesturechange', e => e.preventDefault());
+    canvas.addEventListener('gestureend', e => e.preventDefault());
+    // Prevent touch scrolling
+    canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+    canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+    // ----- Toolbar -----
+    function toolCursor() {
+        if (tool === 'hand') return 'grab';
+        if (tool === 'eraser') return 'cell';
+        return 'crosshair';
+    }
+
+    document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            tool = btn.dataset.tool;
+            canvas.style.cursor = toolCursor();
+        });
+    });
+
+    document.querySelectorAll('.color-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            color = btn.dataset.color;
+            tool = 'pen';
+            document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.remove('active'));
+            document.querySelector('.tool-btn[data-tool="pen"]').classList.add('active');
+            canvas.style.cursor = 'crosshair';
+        });
+    });
+
+    sizeSlider.addEventListener('input', () => {
+        penSize = parseInt(sizeSlider.value);
+        sizeLabel.textContent = penSize + 'px';
+    });
+
+    document.getElementById('undoBtn').addEventListener('click', undo);
+
+    document.getElementById('clearBtn').addEventListener('click', async () => {
+        if (strokes.length > 0 && await tbModal.confirm('Effacer tout le contenu ?', { title: 'Tout effacer', okLabel: 'Effacer' })) {
+            pushHistory({ type: 'clear', items: strokes });
+            for (const item of strokes) markDeleted(item.id);
+            strokes = [];
+            markDirty();
+            redraw();
+        }
+    });
+
+    // ----- Keyboard shortcuts -----
+    document.addEventListener('keydown', function(e) {
+        if (e.target.tagName === 'INPUT') return;
+        if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+            e.preventDefault();
+            undo();
+        }
+    });
+
+    // ----- Synchronisation -----
+    // Un cycle régulier envoie les traits que le serveur ne connaît pas encore et
+    // récupère ceux des autres : chacun voit le dessin de l'autre apparaître.
+    const SYNC_INTERVAL = 1300;
+    let version = {{ note ? note.version : 0 }};
+    let baseTitle = titleEl.value;
+    let busy = false;
+
+    function setStatus(text, saved) {
+        saveStatusEl.textContent = text;
+        saveStatusEl.classList.toggle('saved', !!saved);
+    }
+
+    function markDirty() {
+        dirty = true;
+        if (!isLoggedIn) return;
+        setStatus('Modifications en cours…', false);
+        clearTimeout(saveTimeout);
+        saveTimeout = setTimeout(sync, 600);
+    }
+
+    function serializeStroke(s) {
+        return {
+            id: s.id,
+            points: s.points.map(p => ({
+                x: Math.round(p.x * 100) / 100,
+                y: Math.round(p.y * 100) / 100,
+                pressure: Math.round((p.pressure || 0.5) * 100) / 100
+            })),
+            color: s.color,
+            size: s.size,
+            zoom: Math.round(s.zoom * 1000) / 1000,
+            tool: s.tool
+        };
+    }
+
+    function pendingStrokes() {
+        return strokes.filter(s => !syncedIds.has(s.id));
+    }
+
+    function hasLocalChanges() {
+        return pendingStrokes().length > 0
+            || deletedIds.length > 0
+            || undeletedIds.length > 0
+            || titleEl.value !== baseTitle;
+    }
+
+    // --- Première sauvegarde : la note n'existe pas encore en base ---
+    let creating = false;
+    function createNote() {
+        if (creating) return Promise.resolve();
+        creating = true;
+
+        const sent = strokes.slice();
+
+        return fetch('/note/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: titleEl.value || 'Sans titre',
+                type: 'canvas',
+                canvasData: {
+                    strokes: sent.map(serializeStroke),
+                    deleted: [],
+                    view: { x: viewX, y: viewY, zoom: zoom }
+                }
+            })
+        })
+        .then(r => {
+            if (r.status === 401) {
+                saveStatusEl.innerHTML = '<a href="/register" style="color:var(--primary)">Créez un compte</a> pour sauvegarder';
+                return null;
+            }
+            return r.json();
+        })
+        .then(data => {
+            if (!data || !data.id) return;
+            noteId = data.id;
+            version = 0;
+            baseTitle = titleEl.value;
+            for (const s of sent) syncedIds.add(s.id);
+            dirty = hasLocalChanges();
+            window.history.replaceState(null, '', `/note/${noteId}`);
+            setStatus('Sauvegardé', true);
+            offerInvite();
+        })
+        .catch(() => { setStatus('Erreur sauvegarde', false); })
+        .finally(() => { creating = false; });
+    }
+
+    // Le panneau d'invitation est rendu par le serveur : il n'apparaît qu'une
+    // fois la note enregistrée. On propose d'y aller plutôt que de recharger la
+    // page sous les doigts de la personne en train de dessiner.
+    function offerInvite() {
+        const bar = document.getElementById('collabPresence');
+        if (!bar || document.getElementById('collabGoInvite')) return;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'collabGoInvite';
+        btn.className = 'btn btn-sm';
+        btn.textContent = 'Inviter';
+        btn.addEventListener('click', () => {
+            btn.disabled = true;
+            sync().finally(() => { location.href = '/note/' + noteId; });
+        });
+        bar.parentNode.insertBefore(btn, bar.nextSibling);
+    }
+
+    function sync() {
+        if (busy || !isLoggedIn) return Promise.resolve();
+        if (!noteId) return hasLocalChanges() ? createNote() : Promise.resolve();
+
+        busy = true;
+        const sent = pendingStrokes();
+        const sentDeleted = deletedIds.slice();
+        const sentUndeleted = undeletedIds.slice();
+        const sentTitle = titleEl.value;
+
+        return fetch(`/note/${noteId}/sync`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                version: version,
+                title: sentTitle,
+                baseTitle: baseTitle,
+                canvas: {
+                    strokes: sent.map(serializeStroke),
+                    deleted: sentDeleted,
+                    undeleted: sentUndeleted,
+                    view: { x: viewX, y: viewY, zoom: zoom }
+                },
+                cursor: myPointer || {}
+            })
+        })
+        .then(r => {
+            if (r.status === 401) {
+                saveStatusEl.innerHTML = '<a href="/login" style="color:var(--primary)">Reconnectez-vous</a> pour sauvegarder';
+                return null;
+            }
+            if (!r.ok) throw new Error('sync');
+            return r.json();
+        })
+        .then(data => {
+            if (!data) return;
+
+            version = data.version;
+
+            // Les intentions transmises sont acquises : on les retire des files,
+            // sans toucher à celles nées pendant l'aller-retour.
+            deletedIds = deletedIds.filter(id => sentDeleted.indexOf(id) === -1);
+            undeletedIds = undeletedIds.filter(id => sentUndeleted.indexOf(id) === -1);
+
+            if (data.canvas) applyRemoteCanvas(data.canvas, sent);
+
+            if (document.activeElement !== titleEl || titleEl.value === sentTitle) {
+                titleEl.value = data.title;
+            }
+            baseTitle = data.title;
+
+            tbPresence.set(data.presence);
+            setRemoteCursors(data.presence);
+            dirty = hasLocalChanges();
+            setStatus(dirty ? 'Modifications en cours…' : 'Sauvegardé', !dirty);
+        })
+        .catch(() => { setStatus('Hors ligne — nouvelle tentative…', false); })
+        .finally(() => { busy = false; });
+    }
+
+    function applyRemoteCanvas(remote, sent) {
+        const remoteStrokes = remote.strokes || [];
+        const remoteIds = new Set(remoteStrokes.map(s => s.id));
+        const sentIds = new Set(sent.map(s => s.id));
+
+        // Traits tracés pendant l'aller-retour : ils n'étaient pas du voyage, on
+        // les garde en fin de liste et ils partiront au cycle suivant.
+        const drawnMeanwhile = strokes.filter(
+            s => !remoteIds.has(s.id) && !sentIds.has(s.id) && !syncedIds.has(s.id)
+        );
+
+        // Idem pour un effacement décidé pendant l'échange : il n'a pas encore
+        // été transmis, la vue doit quand même en tenir compte.
+        const stillDeleted = new Set(deletedIds);
+
+        strokes = remoteStrokes.filter(s => !stillDeleted.has(s.id)).concat(drawnMeanwhile);
+        syncedIds = remoteIds;
+        redraw();
+    }
+
+    function loop() {
+        const wait = document.hidden ? SYNC_INTERVAL * 4 : SYNC_INTERVAL;
+        setTimeout(() => {
+            const skip = document.hidden && !hasLocalChanges();
+            (skip ? Promise.resolve() : sync()).finally(loop);
+        }, wait);
+    }
+
+    titleEl.addEventListener('input', markDirty);
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) sync();
+    });
+
+    function loadData() {
+        if (initialData && initialData.strokes) {
+            strokes = initialData.strokes;
+            strokes.forEach((s, i) => {
+                // Traits d'avant le partage : même convention d'identifiant que
+                // le serveur, pour ne pas les dupliquer au premier échange.
+                if (!s.id) s.id = 'legacy-' + i;
+                syncedIds.add(s.id);
+            });
+            if (initialData.view) {
+                viewX = initialData.view.x || 0;
+                viewY = initialData.view.y || 0;
+                zoom = initialData.view.zoom || 1;
+            }
+            updateZoomInfo();
+        }
+    }
+
+    // ----- Init -----
+    loadData();
+    resizeCanvas();
+    if (isLoggedIn) loop();
+
+    window.addEventListener('beforeunload', function() {
+        if (!isLoggedIn || !noteId || !hasLocalChanges()) return;
+        navigator.sendBeacon(`/note/${noteId}/sync`, new Blob([JSON.stringify({
+            version: version,
+            title: titleEl.value,
+            baseTitle: baseTitle,
+            canvas: {
+                strokes: pendingStrokes().map(serializeStroke),
+                deleted: deletedIds,
+                undeleted: undeletedIds,
+                view: { x: viewX, y: viewY, zoom: zoom }
+            }
+        })], { type: 'application/json' }));
+    });
+})();
+</script>
+{% endblock %}

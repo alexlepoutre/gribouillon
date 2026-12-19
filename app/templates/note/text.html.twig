@@ -1,0 +1,400 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ note ? note.title : 'Nouvelle note' }} - Gribouillon{% endblock %}
+
+{% block stylesheets %}
+<style>
+    .note-editor {
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 2rem 1.5rem;
+    }
+    .note-title-input {
+        width: 100%;
+        border: none;
+        font-size: 2rem;
+        font-weight: 700;
+        outline: none;
+        padding: 0.5rem 0;
+        margin-bottom: 1rem;
+        background: transparent;
+    }
+    .note-textarea {
+        width: 100%;
+        min-height: 60vh;
+        border: none;
+        font-size: 1rem;
+        line-height: 1.8;
+        outline: none;
+        resize: none;
+        font-family: inherit;
+        background: transparent;
+    }
+    .save-status {
+        position: fixed;
+        bottom: 1.5rem;
+        right: 1.5rem;
+        padding: 0.5rem 1rem;
+        border-radius: 0.5rem;
+        font-size: 0.8rem;
+        background: var(--card);
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+        transition: opacity 0.3s;
+    }
+    /* Calque des curseurs des autres, calé pile sur le textarea */
+    .editor-surface { position: relative; }
+    .remote-carets {
+        position: absolute; inset: 0;
+        pointer-events: none; overflow: hidden;
+    }
+    .caret-mirror {
+        position: absolute; top: 0; left: 0;
+        visibility: hidden; pointer-events: none;
+        white-space: pre-wrap; overflow-wrap: break-word;
+    }
+    .remote-caret {
+        position: absolute; top: 0; left: 0;
+        transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
+        will-change: transform;
+    }
+    .remote-caret .bar {
+        display: block; width: 2px; height: var(--lh, 1.8em);
+        background: var(--c); border-radius: 1px;
+    }
+    .remote-caret .name {
+        position: absolute; bottom: calc(var(--lh, 1.8em) - 2px); left: 0;
+        white-space: nowrap;
+        font-size: 0.66rem; font-weight: 600; line-height: 1.5;
+        color: #fff; background: var(--c);
+        padding: 0 0.4rem; border-radius: 5px 5px 5px 0;
+    }
+    .save-status.saved { color: var(--success); }
+    .save-status.offline { color: var(--danger); }
+    .save-status a { color: var(--primary); text-decoration: none; }
+    .save-status a:hover { text-decoration: underline; }
+</style>
+{% endblock %}
+
+{% block body %}
+<nav class="navbar">
+    <a href="{{ path('app_home') }}" class="navbar-brand"><img src="/logo.svg" alt="">Gribouillon</a>
+    <div class="navbar-right">
+        {% if app.user %}
+            {% include 'note/_collaboration.html.twig' %}
+            <span class="navbar-user">{{ app.user.displayName }}</span>
+            <a href="{{ path('app_dashboard') }}" class="btn btn-sm">Mes notes</a>
+        {% else %}
+            <a href="{{ path('app_login') }}" class="btn btn-sm">Connexion</a>
+            <a href="{{ path('app_register') }}" class="btn btn-sm btn-primary">S'inscrire</a>
+        {% endif %}
+    </div>
+</nav>
+
+<div class="note-editor">
+    <input type="text" class="note-title-input" id="noteTitle" value="{{ note ? note.title : '' }}" placeholder="Titre de la note...">
+    <div class="editor-surface">
+        <textarea class="note-textarea" id="noteContent" placeholder="Commencez à écrire...">{{ note ? note.textContent : '' }}</textarea>
+        <div class="remote-carets" id="remoteCarets" aria-hidden="true"></div>
+    </div>
+</div>
+
+<div class="save-status" id="saveStatus">
+    {% if app.user %}Sauvegardé{% else %}<a href="{{ path('app_register') }}">Créez un compte</a> pour sauvegarder{% endif %}
+</div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+(function() {
+    let noteId = {{ note ? note.id : 'null' }};
+    const isLoggedIn = {{ app.user ? 'true' : 'false' }};
+    const titleEl = document.getElementById('noteTitle');
+    const contentEl = document.getElementById('noteContent');
+    const statusEl = document.getElementById('saveStatus');
+
+    // Un cycle de synchronisation par seconde environ : assez court pour voir
+    // l'autre personne écrire, assez long pour ne pas marteler le serveur.
+    const SYNC_INTERVAL = 1100;
+
+    // Dernier état connu du serveur : c'est la base commune sur laquelle le
+    // serveur fusionne les modifications des deux côtés.
+    let version = {{ note ? note.version : 0 }};
+    let baseText = contentEl.value;
+    let baseTitle = titleEl.value;
+
+    let busy = false;
+    let offline = false;
+    let creating = false;
+
+    function setStatus(text, kind) {
+        statusEl.textContent = text;
+        statusEl.className = 'save-status' + (kind ? ' ' + kind : '');
+    }
+
+    function hasLocalChanges() {
+        return contentEl.value !== baseText || titleEl.value !== baseTitle;
+    }
+
+    function autoGrow() {
+        contentEl.style.height = 'auto';
+        contentEl.style.height = contentEl.scrollHeight + 'px';
+    }
+
+    // --- Curseurs des autres personnes ---
+    // Un calque jumeau du textarea, invisible, sert de règle : on y place le
+    // texte jusqu'au caractère voulu pour lire la position en pixels du curseur.
+    const caretLayer = document.getElementById('remoteCarets');
+    const mirror = document.createElement('div');
+    mirror.className = 'caret-mirror';
+    caretLayer.parentNode.appendChild(mirror);
+
+    const MIRRORED_STYLES = [
+        'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontVariant',
+        'letterSpacing', 'lineHeight', 'textTransform', 'wordSpacing', 'textIndent',
+        'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+        'borderTopWidth', 'borderRightWidth', 'borderLeftWidth', 'tabSize'
+    ];
+
+    let lineHeight = 0;
+
+    function syncMirror() {
+        const style = getComputedStyle(contentEl);
+        for (const prop of MIRRORED_STYLES) mirror.style[prop] = style[prop];
+        mirror.style.boxSizing = style.boxSizing;
+        mirror.style.width = contentEl.offsetWidth + 'px';
+        lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5;
+    }
+
+    function caretPosition(offset) {
+        mirror.textContent = contentEl.value.slice(0, offset);
+        const marker = document.createElement('span');
+        marker.textContent = '\u200b';
+        mirror.appendChild(marker);
+        const position = { left: marker.offsetLeft, top: marker.offsetTop };
+        mirror.textContent = '';
+        return position;
+    }
+
+    const caretElements = new Map();
+    let remotePeople = [];
+
+    function renderRemoteCarets() {
+        const seen = new Set();
+
+        for (const person of remotePeople) {
+            const caret = person.cursor && person.cursor.caret;
+            if (typeof caret !== 'number') continue;
+
+            seen.add(person.name);
+            let el = caretElements.get(person.name);
+            if (!el) {
+                el = document.createElement('div');
+                el.className = 'remote-caret';
+                el.innerHTML = '<span class="name"></span><span class="bar"></span>';
+                el.querySelector('.name').textContent = person.name;
+                el.style.setProperty('--c', tbPresence.colorFor(person.name));
+                caretLayer.appendChild(el);
+                caretElements.set(person.name, el);
+            }
+
+            const position = caretPosition(Math.min(caret, contentEl.value.length));
+            el.style.setProperty('--lh', lineHeight + 'px');
+            el.style.transform = 'translate(' + position.left + 'px, ' + position.top + 'px)';
+        }
+
+        for (const [name, el] of caretElements) {
+            if (!seen.has(name)) {
+                el.remove();
+                caretElements.delete(name);
+            }
+        }
+    }
+
+    // Position de mon propre curseur, transmise aux autres tant que j'écris.
+    function myCursor() {
+        return document.activeElement === contentEl
+            ? { caret: contentEl.selectionStart }
+            : {};
+    }
+
+    // --- Première sauvegarde : la note n'existe pas encore en base ---
+    function createNote() {
+        if (creating) return Promise.resolve();
+        creating = true;
+
+        return fetch('/note/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: titleEl.value || 'Sans titre',
+                textContent: contentEl.value,
+                type: 'text'
+            })
+        })
+        .then(function (r) {
+            if (r.status === 401) {
+                setStatus('');
+                statusEl.innerHTML = '<a href="/register">Créez un compte</a> pour sauvegarder';
+                return null;
+            }
+            return r.json();
+        })
+        .then(function (data) {
+            if (!data || !data.id) return;
+            noteId = data.id;
+            baseText = contentEl.value;
+            baseTitle = titleEl.value;
+            version = 0;
+            history.replaceState(null, '', '/note/' + noteId);
+            setStatus('Sauvegardé', 'saved');
+            offerInvite();
+        })
+        .catch(function () {
+            setStatus('Erreur de sauvegarde', 'offline');
+        })
+        .finally(function () { creating = false; });
+    }
+
+    // Le panneau d'invitation est rendu par le serveur : il n'existe qu'une fois
+    // la note enregistrée. On propose donc d'y aller, plutôt que de recharger la
+    // page sous les doigts de la personne en train d'écrire.
+    function offerInvite() {
+        const bar = document.getElementById('collabPresence');
+        if (!bar || document.getElementById('collabGoInvite')) return;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'collabGoInvite';
+        btn.className = 'btn btn-sm';
+        btn.textContent = 'Inviter';
+        btn.addEventListener('click', function () {
+            btn.disabled = true;
+            sync().finally(function () { location.href = '/note/' + noteId; });
+        });
+        bar.parentNode.insertBefore(btn, bar.nextSibling);
+    }
+
+    // --- Cycle d'échange avec le serveur ---
+    function sync() {
+        if (busy || !isLoggedIn) return Promise.resolve();
+        if (!noteId) {
+            return hasLocalChanges() ? createNote() : Promise.resolve();
+        }
+
+        busy = true;
+        const sentText = contentEl.value;
+        const sentTitle = titleEl.value;
+        const dirty = hasLocalChanges();
+
+        if (dirty) setStatus('Synchronisation…');
+
+        return fetch('/note/' + noteId + '/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                version: version,
+                text: sentText,
+                baseText: baseText,
+                title: sentTitle,
+                baseTitle: baseTitle,
+                cursor: myCursor()
+            })
+        })
+        .then(function (r) {
+            if (r.status === 401) {
+                statusEl.innerHTML = '<a href="/login">Reconnectez-vous</a> pour sauvegarder';
+                return null;
+            }
+            if (!r.ok) throw new Error('sync');
+            return r.json();
+        })
+        .then(function (data) {
+            if (!data) return;
+
+            offline = false;
+            version = data.version;
+
+            // Ce qui a été tapé pendant l'aller-retour est replacé par-dessus la
+            // réponse : la frappe locale n'est jamais perdue.
+            const typedMeanwhile = contentEl.value !== sentText;
+            tbSync.applyText(
+                contentEl,
+                typedMeanwhile ? tbSync.mergeText(sentText, contentEl.value, data.text) : data.text
+            );
+            autoGrow();
+
+            // Le titre ne bouge pas sous les doigts de qui est en train de le taper.
+            if (document.activeElement !== titleEl || titleEl.value === sentTitle) {
+                titleEl.value = data.title;
+            }
+
+            baseText = data.text;
+            baseTitle = data.title;
+
+            tbPresence.set(data.presence);
+            remotePeople = data.presence || [];
+            renderRemoteCarets();
+            setStatus(hasLocalChanges() ? 'Modifications en cours…' : 'Sauvegardé', hasLocalChanges() ? null : 'saved');
+        })
+        .catch(function () {
+            offline = true;
+            setStatus('Hors ligne — nouvelle tentative…', 'offline');
+        })
+        .finally(function () { busy = false; });
+    }
+
+    function loop() {
+        const wait = document.hidden ? SYNC_INTERVAL * 4 : SYNC_INTERVAL;
+        setTimeout(function () {
+            const skip = document.hidden && !hasLocalChanges();
+            (skip ? Promise.resolve() : sync()).finally(loop);
+        }, wait);
+    }
+
+    function onLocalEdit() {
+        if (!isLoggedIn) return;
+        if (!offline) setStatus('Modifications en cours…');
+    }
+
+    // Une modification isolée part sans attendre le cycle suivant.
+    let quickTimer = null;
+    function onLocalInput() {
+        onLocalEdit();
+        clearTimeout(quickTimer);
+        quickTimer = setTimeout(sync, 500);
+    }
+
+    titleEl.addEventListener('input', onLocalInput);
+    contentEl.addEventListener('input', function () {
+        onLocalInput();
+        autoGrow();
+        renderRemoteCarets();
+    });
+
+    window.addEventListener('resize', function () {
+        syncMirror();
+        renderRemoteCarets();
+    });
+
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) sync();
+    });
+
+    window.addEventListener('beforeunload', function () {
+        if (!isLoggedIn || !noteId || !hasLocalChanges()) return;
+        navigator.sendBeacon('/note/' + noteId + '/sync', new Blob([JSON.stringify({
+            version: version,
+            text: contentEl.value,
+            baseText: baseText,
+            title: titleEl.value,
+            baseTitle: baseTitle
+        })], { type: 'application/json' }));
+    });
+
+    autoGrow();
+    syncMirror();
+    if (isLoggedIn) loop();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,12 @@
+{{ ownerName }} vous invite à collaborer sur la note « {{ noteTitle }} » sur Gribouillon.
+
+Ouvrez ce lien pour rejoindre la note :
+{{ inviteUrl }}
+{% if not hasAccount %}
+Ce lien vous demandera de créer un compte (c'est gratuit et rapide) avec cette
+adresse email, puis la note apparaîtra dans vos notes partagées.
+{% else %}
+La note vous attend déjà dans « Partagées avec moi » sur votre tableau de bord.
+{% endif %}
+Vous pourrez y écrire en même temps que {{ ownerName }} : les modifications de
+chacun apparaissent chez l'autre au fil de la frappe.

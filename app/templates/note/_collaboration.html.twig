@@ -1,0 +1,457 @@
+{# Barre de collaboration d'une note : présence en direct + invitation par email.
+   Attend `note` (peut être null pour une note pas encore enregistrée),
+   `isOwner` et `mailerEnabled`. #}
+<style>
+    .collab-bar { display: inline-flex; align-items: center; gap: 0.5rem; }
+    .collab-presence { display: inline-flex; align-items: center; }
+    .collab-avatar {
+        width: 26px; height: 26px; border-radius: 50%;
+        display: grid; place-items: center;
+        font-size: 0.7rem; font-weight: 700; color: #fff;
+        border: 2px solid var(--card);
+        margin-left: -8px;
+    }
+    .collab-avatar:first-child { margin-left: 0; }
+    .collab-presence-label { font-size: 0.75rem; color: var(--text-muted); }
+    .collab-shared-badge {
+        display: inline-flex; align-items: center; gap: 0.35rem;
+        padding: 0.22rem 0.6rem; border-radius: 99px;
+        background: #e8effd; color: #2456b8;
+        font-size: 0.72rem; font-weight: 600;
+    }
+
+    .collab-panel { max-width: 480px; }
+    .collab-field { display: flex; gap: 0.5rem; margin-bottom: 0.6rem; }
+    .collab-field input {
+        flex: 1; padding: 0.55rem 0.75rem;
+        border: 1px solid var(--border); border-radius: 0.5rem;
+        font-size: 0.9rem; background: var(--bg); color: var(--text);
+    }
+    .collab-field input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+    .collab-hint {
+        font-size: 0.8rem; line-height: 1.45; min-height: 1.2rem;
+        margin-bottom: 1rem; color: var(--text-muted);
+    }
+    .collab-hint.known { color: #15803d; }
+    .collab-hint.unknown { color: #b45309; }
+    .collab-hint.error { color: var(--danger); }
+
+    .collab-list { list-style: none; margin: 0 0 0.5rem; padding: 0; }
+    .collab-list li {
+        display: flex; align-items: center; gap: 0.6rem;
+        padding: 0.55rem 0; border-top: 1px solid var(--border);
+        font-size: 0.85rem;
+    }
+    .collab-list .who { min-width: 0; }
+    .collab-list .who strong { display: block; font-weight: 600; }
+    .collab-list .who span {
+        display: block; color: var(--text-muted); font-size: 0.75rem;
+        overflow: hidden; text-overflow: ellipsis;
+    }
+    .collab-list .state {
+        margin-left: auto; flex: none;
+        font-size: 0.7rem; font-weight: 600; letter-spacing: 0.02em;
+        padding: 0.15rem 0.5rem; border-radius: 99px;
+        background: #dcfce7; color: #166534;
+    }
+    .collab-list .state.pending { background: #fef3c7; color: #92400e; }
+    .collab-list .link-btn, .collab-list .remove-btn {
+        flex: none; border: none; background: transparent; cursor: pointer;
+        color: var(--text-muted); padding: 0.25rem; border-radius: 6px;
+        display: grid; place-items: center;
+    }
+    .collab-list .link-btn:hover { color: var(--primary); background: var(--bg); }
+    .collab-list .remove-btn:hover { color: var(--danger); background: #fef2f2; }
+    .collab-empty { color: var(--text-muted); font-size: 0.82rem; padding: 0.6rem 0 0; }
+</style>
+
+<div class="collab-bar">
+    <span class="collab-presence" id="collabPresence" aria-live="polite"></span>
+
+    {% if note and isOwner %}
+        <button type="button" class="btn btn-sm" id="collabShareBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M18 8v6M15 11h6"/>
+            </svg>
+            Inviter
+            <span class="collab-count">{% if note.shares|length %}({{ note.shares|length }}){% endif %}</span>
+        </button>
+    {% elseif note and not isOwner %}
+        <span class="collab-shared-badge">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 19a5.4 5.4 0 0 0-2-4.2"/>
+            </svg>
+            Partagée par {{ note.owner.displayName }}
+        </span>
+    {% endif %}
+</div>
+
+{% if note and isOwner %}
+{% set collaboratorsData = [] %}
+{% for share in note.shares %}
+    {% set collaboratorsData = collaboratorsData|merge([{
+        id: share.id,
+        email: share.email,
+        name: share.user ? share.user.displayName : null,
+        accepted: share.accepted,
+        lastSeenAt: share.lastSeenAt ? share.lastSeenAt|date('d/m/Y à H:i') : null,
+        link: url('app_note_invite_accept', {token: share.token})
+    }]) %}
+{% endfor %}
+<script>
+(function () {
+    const noteId = {{ note.id }};
+    const csrfToken = {{ csrf_token('note_share' ~ note.id)|json_encode|raw }};
+    const mailerEnabled = {{ mailerEnabled|default(false) ? 'true' : 'false' }};
+    let collaborators = {{ collaboratorsData|json_encode|raw }};
+
+    const shareBtn = document.getElementById('collabShareBtn');
+    const countEl = shareBtn.querySelector('.collab-count');
+
+    function updateCount() {
+        if (countEl) {
+            countEl.textContent = collaborators.length ? '(' + collaborators.length + ')' : '';
+        }
+    }
+
+    function post(url, body) {
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.assign({ _token: csrfToken }, body))
+        }).then(function (r) {
+            return r.json().catch(function () { return { status: 'error', message: 'Erreur réseau.' }; });
+        });
+    }
+
+    function icon(paths, size) {
+        return '<svg width="' + (size || 15) + '" height="' + (size || 15) + '" viewBox="0 0 24 24" fill="none" '
+            + 'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>';
+    }
+
+    function renderList(container) {
+        container.innerHTML = '';
+        if (!collaborators.length) {
+            const empty = document.createElement('p');
+            empty.className = 'collab-empty';
+            empty.textContent = 'Personne d’autre pour l’instant.';
+            container.appendChild(empty);
+            return;
+        }
+
+        const list = document.createElement('ul');
+        list.className = 'collab-list';
+
+        collaborators.forEach(function (person) {
+            const li = document.createElement('li');
+
+            const who = document.createElement('div');
+            who.className = 'who';
+            const name = document.createElement('strong');
+            name.textContent = person.name || person.email;
+            who.appendChild(name);
+            if (person.name) {
+                const mail = document.createElement('span');
+                mail.textContent = person.email;
+                who.appendChild(mail);
+            }
+            li.appendChild(who);
+
+            const state = document.createElement('span');
+            state.className = person.accepted ? 'state' : 'state pending';
+            state.textContent = person.accepted ? 'A accès' : 'Invitation en attente';
+            if (person.lastSeenAt) state.title = 'Dernière ouverture le ' + person.lastSeenAt;
+            li.appendChild(state);
+
+            const linkBtn = document.createElement('button');
+            linkBtn.type = 'button';
+            linkBtn.className = 'link-btn';
+            // Le lien est propre à une adresse : le titre le rappelle, un lien
+            // transmis à quelqu'un d'autre ne lui donnerait aucun accès.
+            linkBtn.title = 'Copier le lien d’invitation de ' + person.email;
+            linkBtn.innerHTML = icon('<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>');
+            linkBtn.addEventListener('click', function () {
+                navigator.clipboard.writeText(person.link).then(function () {
+                    linkBtn.innerHTML = icon('<path d="m5 12 5 5 9-10"/>');
+                    setTimeout(function () {
+                        linkBtn.innerHTML = icon('<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>');
+                    }, 1800);
+                });
+            });
+            li.appendChild(linkBtn);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'remove-btn';
+            removeBtn.title = 'Retirer l’accès';
+            removeBtn.innerHTML = icon('<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>');
+            removeBtn.addEventListener('click', function () {
+                tbModal.confirm(
+                    'Retirer l’accès de ' + (person.name || person.email) + ' à cette note ?',
+                    { title: 'Retirer l’accès', okLabel: 'Retirer' }
+                ).then(function (ok) {
+                    if (!ok) return;
+                    post('/note/' + noteId + '/share/' + person.id + '/revoke', {}).then(function (data) {
+                        if (data.collaborators) {
+                            collaborators = data.collaborators;
+                            updateCount();
+                            renderList(container);
+                        }
+                    });
+                });
+            });
+            li.appendChild(removeBtn);
+
+            list.appendChild(li);
+        });
+
+        container.appendChild(list);
+    }
+
+    function openPanel() {
+        const overlay = document.createElement('div');
+        overlay.className = 'tb-modal-overlay';
+
+        const modal = document.createElement('div');
+        modal.className = 'tb-modal collab-panel';
+        modal.innerHTML =
+            '<div class="tb-modal-title">Inviter à collaborer</div>'
+            + '<div class="tb-modal-message">Saisissez l’email de la personne : elle recevra un lien '
+            + 'et la note apparaîtra dans ses notes partagées. Vous pourrez alors écrire tous les deux en même temps.</div>'
+            + '<div class="collab-field">'
+            + '  <input type="email" id="collabEmail" placeholder="personne@exemple.com" autocomplete="off" maxlength="180">'
+            + '  <button type="button" class="btn btn-primary" id="collabInvite">Inviter</button>'
+            + '</div>'
+            + '<div class="collab-hint" id="collabHint"></div>'
+            + '<div id="collabList"></div>'
+            + '<div class="tb-modal-actions" style="margin-top:1rem;"><button type="button" class="btn" id="collabClose">Fermer</button></div>';
+
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+        requestAnimationFrame(function () { overlay.classList.add('visible'); });
+
+        const emailEl = modal.querySelector('#collabEmail');
+        const hintEl = modal.querySelector('#collabHint');
+        const listEl = modal.querySelector('#collabList');
+        const inviteBtn = modal.querySelector('#collabInvite');
+
+        renderList(listEl);
+        emailEl.focus();
+
+        function setHint(text, kind) {
+            hintEl.textContent = text;
+            hintEl.className = 'collab-hint' + (kind ? ' ' + kind : '');
+        }
+
+        // Reconnaissance de l'email pendant la frappe : on annonce tout de suite
+        // si la personne a déjà un compte Gribouillon.
+        let lookupTimer = null;
+        emailEl.addEventListener('input', function () {
+            clearTimeout(lookupTimer);
+            const value = emailEl.value.trim();
+            if (!value) { setHint(''); return; }
+            lookupTimer = setTimeout(function () {
+                fetch('/note/' + noteId + '/invite/lookup?email=' + encodeURIComponent(value))
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (emailEl.value.trim() !== value) return;
+                        if (data.self) { setHint('Cette note est déjà la vôtre.', 'error'); return; }
+                        if (!data.valid) { setHint(''); return; }
+                        if (data.alreadyInvited) {
+                            setHint('Cette personne est déjà invitée sur cette note.', 'unknown');
+                        } else if (data.exists) {
+                            setHint(data.displayName + ' a déjà un compte Gribouillon. Cliquez sur « Inviter » : la note apparaîtra aussitôt dans ses notes partagées.', 'known');
+                        } else {
+                            setHint('Aucun compte avec cet email. Cliquez sur « Inviter » : la personne créera son compte en ouvrant le lien.', 'unknown');
+                        }
+                    })
+                    .catch(function () { setHint(''); });
+            }, 350);
+        });
+
+        function invite() {
+            const email = emailEl.value.trim();
+            if (!email) { setHint('Saisissez un email.', 'error'); emailEl.focus(); return; }
+
+            inviteBtn.disabled = true;
+            setHint('Invitation en cours…');
+
+            post('/note/' + noteId + '/invite', { email: email }).then(function (data) {
+                inviteBtn.disabled = false;
+                if (data.status !== 'ok') {
+                    setHint(data.message || 'L’invitation a échoué.', 'error');
+                    return;
+                }
+
+                collaborators = data.collaborators || collaborators;
+                updateCount();
+                renderList(listEl);
+                emailEl.value = '';
+
+                let message;
+                if (data.alreadyInvited) {
+                    message = data.email + ' était déjà invité·e. Le lien reste valable (icône 🔗 dans la liste).';
+                } else if (data.exists) {
+                    message = data.displayName + ' a un compte : la note est dès maintenant dans ses notes partagées.';
+                } else {
+                    message = 'Invitation créée pour ' + data.email + '. La personne créera son compte via le lien.';
+                }
+                if (!data.alreadyInvited) {
+                    message += data.mailSent
+                        ? ' Un email vient de lui être envoyé.'
+                        : (mailerEnabled
+                            ? ' L’email n’a pas pu partir : transmettez-lui le lien (icône 🔗).'
+                            : ' Aucun envoi d’email n’est configuré : transmettez-lui le lien (icône 🔗).');
+                }
+                setHint(message, data.exists ? 'known' : 'unknown');
+            });
+        }
+
+        inviteBtn.addEventListener('click', invite);
+        emailEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') invite(); });
+
+        // Un email tapé mais jamais validé ne partage rien : c'est le piège
+        // principal de cette modale, on refuse de fermer sans le dire.
+        function hasPendingInput() {
+            const value = emailEl.value.trim().toLowerCase();
+            if (!value || value.indexOf('@') === -1) return false;
+
+            return !collaborators.some(function (person) { return person.email === value; });
+        }
+
+        function close(force) {
+            if (!force && hasPendingInput()) {
+                setHint('« ' + emailEl.value.trim() + ' » n’est pas encore invité·e : cliquez sur « Inviter ». '
+                    + 'Refermez à nouveau pour abandonner.', 'error');
+                emailEl.value = '';
+                emailEl.focus();
+                return;
+            }
+            overlay.classList.remove('visible');
+            document.removeEventListener('keydown', onKey);
+            setTimeout(function () { overlay.remove(); }, 160);
+        }
+        function onKey(e) { if (e.key === 'Escape') close(); }
+
+        modal.querySelector('#collabClose').addEventListener('click', function () { close(); });
+        overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+        document.addEventListener('keydown', onKey);
+    }
+
+    shareBtn.addEventListener('click', openPanel);
+    updateCount();
+})();
+</script>
+{% endif %}
+
+<script>
+// Outils de fusion partagés par les deux éditeurs (texte et tableau blanc).
+window.tbSync = (function () {
+    /**
+     * Fusion à trois termes, jumelle de celle du serveur : elle sert à replacer
+     * ce que l'utilisateur vient de taper par-dessus la réponse du serveur.
+     */
+    function mergeText(base, mine, theirs) {
+        if (mine === theirs) return mine;
+        if (mine === base) return theirs;
+        if (theirs === base) return mine;
+
+        const a = changedRegion(base, mine);
+        const b = changedRegion(base, theirs);
+
+        if (a.end <= b.start) {
+            return base.slice(0, a.start) + a.text + base.slice(a.end, b.start) + b.text + base.slice(b.end);
+        }
+        if (b.end <= a.start) {
+            return base.slice(0, b.start) + b.text + base.slice(b.end, a.start) + a.text + base.slice(a.end);
+        }
+        return mine;
+    }
+
+    function changedRegion(base, other) {
+        let start = 0;
+        const maxStart = Math.min(base.length, other.length);
+        while (start < maxStart && base[start] === other[start]) start++;
+
+        let baseEnd = base.length;
+        let otherEnd = other.length;
+        while (baseEnd > start && otherEnd > start && base[baseEnd - 1] === other[otherEnd - 1]) {
+            baseEnd--;
+            otherEnd--;
+        }
+
+        return { start: start, end: baseEnd, text: other.slice(start, otherEnd) };
+    }
+
+    /**
+     * Remplace le contenu d'un champ en gardant le curseur là où il est, pour
+     * que la frappe de l'autre personne ne fasse pas sauter la sienne.
+     */
+    function applyText(el, next) {
+        const prev = el.value;
+        if (prev === next) return;
+
+        const focused = document.activeElement === el;
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        const scroll = el.scrollTop;
+
+        const region = changedRegion(prev, next);
+        const delta = next.length - prev.length;
+
+        function move(pos) {
+            if (pos <= region.start) return pos;
+            if (pos >= region.end) return pos + delta;
+            return Math.min(pos, region.start + region.text.length);
+        }
+
+        el.value = next;
+        if (focused) {
+            el.setSelectionRange(move(start), move(end));
+        }
+        el.scrollTop = scroll;
+    }
+
+    return { mergeText: mergeText, applyText: applyText };
+})();
+
+// Pastilles des personnes présentes sur la note, alimentées par la boucle de
+// synchronisation de l'éditeur.
+window.tbPresence = (function () {
+    const container = document.getElementById('collabPresence');
+    const palette = ['#d6336c', '#2f6fed', '#dd8a1c', '#7c3aed', '#0e9488', '#c2410c'];
+    let signature = '';
+
+    function colorFor(name) {
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) % 997;
+        return palette[hash % palette.length];
+    }
+
+    return {
+        colorFor: colorFor,
+        set: function (people) {
+            if (!container) return;
+            const next = (people || []).map(function (p) { return p.name; }).join('|');
+            if (next === signature) return;
+            signature = next;
+
+            container.innerHTML = '';
+            (people || []).slice(0, 4).forEach(function (person) {
+                const dot = document.createElement('span');
+                dot.className = 'collab-avatar';
+                dot.style.background = colorFor(person.name);
+                dot.textContent = person.name.slice(0, 1).toUpperCase();
+                dot.title = person.name + ' est sur la note';
+                container.appendChild(dot);
+            });
+            if ((people || []).length > 4) {
+                const more = document.createElement('span');
+                more.className = 'collab-presence-label';
+                more.textContent = '+' + (people.length - 4);
+                container.appendChild(more);
+            }
+        }
+    };
+})();
+</script>
