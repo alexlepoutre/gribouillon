@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gribouillon — hors ligne</title>
+    <title>Gribouillon</title>
     <style>
         :root { --bg: #fffdf9; --text: #26241f; --muted: #6b665c; --accent: #d6336c; }
         @media (prefers-color-scheme: dark) { :root { --bg: #1c1b18; --text: #f3efe6; --muted: #a8a294; } }
@@ -20,18 +20,55 @@
             margin-top: 0.5rem; padding: 0.8rem 1.6rem; border: 0; border-radius: 999px;
             background: var(--accent); color: #fff; font-size: 1rem; font-weight: 600;
         }
+        #status { font-size: 0.85rem; min-height: 1.2em; }
+        #code { font-size: 0.75rem; opacity: 0.6; font-family: ui-monospace, monospace; }
     </style>
 </head>
 <body>
     <img src="logo.svg" alt="">
-    <h1>Pas de connexion</h1>
-    <p>Gribouillon a besoin d’Internet pour synchroniser vos notes et checklists. Vérifiez votre connexion puis réessayez.</p>
+    <h1 id="title">Connexion impossible</h1>
+    <p id="message">Gribouillon n’arrive pas à joindre gribouillon.fr. Nouvelle tentative automatique…</p>
     <button type="button" id="retry">Réessayer</button>
+    <p id="status"></p>
+    <p id="code"></p>
     <script>
-        var target = 'https://gribouillon.fr/dashboard';
-        function retry() { window.location.href = target; }
-        document.getElementById('retry').addEventListener('click', retry);
-        window.addEventListener('online', retry);
+        var TARGET = 'https://gribouillon.fr/dashboard';
+        var params = new URLSearchParams(location.search);
+        var code = params.get('code');
+        if (params.get('offline') === '1' || (!code && navigator.onLine === false)) {
+            document.getElementById('title').textContent = 'Pas de connexion';
+            document.getElementById('message').textContent =
+                'Gribouillon a besoin d’Internet pour synchroniser vos notes et checklists. Reconnexion automatique dès que le réseau revient.';
+        }
+        if (code) document.getElementById('code').textContent = 'Code : ' + code;
+
+        var status = document.getElementById('status');
+        var attempt = 0;
+        var timer = null;
+
+        function go() { window.location.replace(TARGET); }
+
+        // On vérifie que le serveur répond avant de quitter cette page, pour ne pas boucler.
+        function probe() {
+            clearTimeout(timer);
+            attempt++;
+            status.textContent = 'Vérification…';
+            var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
+            fetch('https://gribouillon.fr/login', { mode: 'no-cors', cache: 'no-store', signal: ctrl && ctrl.signal })
+                .then(function () { clearTimeout(t); status.textContent = 'Connexion rétablie'; go(); })
+                .catch(function () {
+                    clearTimeout(t);
+                    var delay = Math.min(30, 2 * attempt);
+                    status.textContent = 'Nouvelle tentative dans ' + delay + ' s';
+                    timer = setTimeout(probe, delay * 1000);
+                });
+        }
+
+        document.getElementById('retry').addEventListener('click', go);
+        window.addEventListener('online', probe);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) probe(); });
+        timer = setTimeout(probe, 1500);
     </script>
 </body>
 </html>
