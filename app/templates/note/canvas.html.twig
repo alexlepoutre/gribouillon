@@ -75,6 +75,8 @@
         width: 80px;
         accent-color: var(--primary);
     }
+    .ref-btn { width: auto; padding: 0 0.5rem; font-size: 0.75rem; font-weight: 600; }
+    .ref-btn:disabled { opacity: 0.35; cursor: default; }
     .size-label {
         font-size: 0.7rem;
         color: var(--text-muted);
@@ -135,8 +137,7 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
             Tout afficher
         </button>
-        <button class="btn btn-sm" id="refBtn" title="Revenir à l’échelle du premier trait" disabled>1:1</button>
-        <span class="zoom-info" id="zoomInfo" title="Échelle par rapport au premier trait">100%</span>
+        <span class="zoom-info" id="zoomInfo" title="Zoom par rapport au premier trait">100%</span>
     </div>
 </div>
 
@@ -173,6 +174,7 @@
     <div class="toolbar-divider"></div>
     <span class="size-label" id="sizeLabel">3px</span>
     <input type="range" class="size-slider" id="sizeSlider" min="1" max="50" value="3">
+    <button class="tool-btn ref-btn" id="refBtn" title="Reprendre l’épaisseur du premier trait" disabled>1:1</button>
     <div class="toolbar-divider"></div>
     <button class="tool-btn" id="undoBtn" title="Annuler">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
@@ -204,36 +206,45 @@
     let currentStroke = null;
     let tool = 'pen';
     let color = '#1e293b';
-    let penSize = 3;
+    // Épaisseur du stylo en unités du dessin (indépendante du zoom). La réglette
+    // affiche sa taille à l'écran : elle suit le zoom en temps réel.
+    let penWidth = null;
+    const DEFAULT_PEN = 3;
 
     // View transform
     let viewX = 0, viewY = 0, zoom = 1;
 
-    // Échelle de référence : le zoom au moment du premier trait. L'épaisseur du
-    // stylo est exprimée dans cette unité, donc un trait garde la même épaisseur
-    // dans le dessin quel que soit le zoom : il grossit quand on zoome, et ne
-    // descend jamais sous 1 pixel à l'écran. Commune à tous les collaborateurs.
-    let refZoom = null;
+    // Référence = le premier trait : le zoom et l'épaisseur du moment, enregistrés
+    // avec la note et communs à tous les collaborateurs. Quand on zoome, le trait
+    // garde le même ratio (la réglette grossit avec le zoom, jamais sous 1 px) ;
+    // le bouton 1:1 reprend l'épaisseur du premier trait pour les traits suivants.
+    let refZoom = null, refWidth = null;
     const refBtn = document.getElementById('refBtn');
 
+    // Notes d'avant la référence : on la déduit du premier trait de stylo.
+    function firstPenStroke() {
+        return strokes.find(s => s.tool !== 'eraser' && s.zoom > 0 && s.size > 0);
+    }
     function referenceZoom() {
         if (refZoom) return refZoom;
-        // Notes d'avant l'échelle de référence : le premier trait fait foi.
-        const first = strokes.find(s => s.zoom > 0);
+        const first = firstPenStroke();
         return first ? first.zoom : null;
     }
-
-    // Fixe la référence au premier trait (ou la déduit des traits existants).
-    function ensureReference() {
-        if (!refZoom) refZoom = referenceZoom() || zoom;
-        updateZoomInfo();
-        return refZoom;
+    function referenceWidth() {
+        if (refWidth) return refWidth;
+        const first = firstPenStroke();
+        return first ? first.size / first.zoom : null;
     }
 
-    // Épaisseur à l'écran d'une taille exprimée en pixels de référence.
-    function screenSize(size) {
-        const ref = referenceZoom();
-        return Math.max(1, ref ? size * zoom / ref : size);
+    // Appelé à chaque nouveau trait : le premier fixe la référence.
+    function ensureReference() {
+        if (!refZoom) refZoom = referenceZoom() || zoom;
+        if (!refWidth) refWidth = referenceWidth() || penWidth;
+        updateZoomInfo();
+    }
+
+    function penScreenSize() {
+        return penWidth * zoom;
     }
 
     // Interaction
@@ -331,7 +342,7 @@
             ctx.save();
             ctx.lineCap = 'round';
             ctx.strokeStyle = color;
-            ctx.lineWidth = Math.max(1, screenSize(penSize) * 0.5);
+            ctx.lineWidth = Math.max(1, penScreenSize() * 0.5);
             const p0 = worldToScreen(lineStartPoint.x, lineStartPoint.y);
             const p1 = worldToScreen(lineEndPoint.x, lineEndPoint.y);
             ctx.beginPath();
@@ -516,8 +527,8 @@
             id: newStrokeId(),
             points: [{ x: world.x, y: world.y, pressure: pressure || 0.5 }],
             color: tool === 'eraser' ? '#000000' : color,
-            size: penSize,
-            zoom: ensureReference(),
+            size: penScreenSize(),
+            zoom: zoom,
             tool: tool
         };
         isDrawing = true;
@@ -614,6 +625,7 @@
         } else {
             startStroke(x, y, pressure);
         }
+        if (tool !== 'lasso') ensureReference();
     }
 
     function doMove(x, y, pressure) {
@@ -646,8 +658,8 @@
                         { x: lineEndPoint.x, y: lineEndPoint.y, pressure: 0.5 }
                     ],
                     color: color,
-                    size: penSize,
-                    zoom: ensureReference(),
+                    size: penScreenSize(),
+                    zoom: zoom,
                     tool: 'pen'
                 };
                 strokes.push(lineStroke);
@@ -883,29 +895,34 @@
         redraw();
     }, { passive: false });
 
+    function formatPx(px) {
+        return (px < 10 ? Math.round(px * 10) / 10 : Math.round(px)) + 'px';
+    }
+
+    // Zoom relatif au premier trait + réglette d'épaisseur qui suit le zoom.
     function updateZoomInfo() {
         const ref = referenceZoom();
         const ratio = ref ? zoom / ref : zoom;
         zoomInfoEl.textContent = (ratio >= 0.1 ? Math.round(ratio * 100) : (ratio * 100).toFixed(1)) + '%';
-        refBtn.disabled = !ref || Math.abs(ratio - 1) < 0.005;
-        const onScreen = screenSize(penSize);
-        sizeLabel.textContent = penSize + 'px';
-        sizeLabel.title = Math.abs(onScreen - penSize) < 0.05
-            ? 'Épaisseur du trait'
-            : 'Épaisseur du trait (' + (onScreen < 10 ? onScreen.toFixed(1) : Math.round(onScreen)) + ' px à l’écran à ce zoom)';
+
+        const onScreen = Math.max(1, penScreenSize());
+        sizeSlider.value = Math.min(50, Math.max(1, Math.round(onScreen)));
+        sizeLabel.textContent = formatPx(onScreen);
+
+        const refW = referenceWidth();
+        refBtn.disabled = !refW || Math.abs(penWidth / refW - 1) < 0.01;
+        refBtn.title = refW
+            ? 'Reprendre l’épaisseur du premier trait (' + formatPx(Math.max(1, refW * zoom)) + ' à ce zoom)'
+            : 'Reprendre l’épaisseur du premier trait';
     }
 
-    // Retour à l'échelle du premier trait, en gardant le même centre de vue.
-    function zoomToReference() {
-        const ref = referenceZoom();
-        if (!ref) return;
-        zoom = ref;
+    // 1:1 : les traits suivants reprennent l'épaisseur du premier trait.
+    refBtn.addEventListener('click', () => {
+        const refW = referenceWidth();
+        if (!refW) return;
+        penWidth = refW;
         updateZoomInfo();
-        redraw();
-    }
-    refBtn.addEventListener('click', zoomToReference);
-    zoomInfoEl.addEventListener('click', zoomToReference);
-    zoomInfoEl.style.cursor = 'pointer';
+    });
 
     // ----- Tout afficher : recadre la vue sur l'ensemble des tracés -----
     function zoomToFit() {
@@ -974,7 +991,7 @@
     });
 
     sizeSlider.addEventListener('input', () => {
-        penSize = parseInt(sizeSlider.value);
+        penWidth = parseInt(sizeSlider.value) / zoom;
         updateZoomInfo();
     });
 
@@ -1064,7 +1081,8 @@
                     strokes: sent.map(serializeStroke),
                     deleted: [],
                     view: { x: viewX, y: viewY, zoom: zoom },
-                    refZoom: refZoom
+                    refZoom: refZoom,
+                    refWidth: refWidth
                 }
             })
         })
@@ -1131,7 +1149,8 @@
                     deleted: sentDeleted,
                     undeleted: sentUndeleted,
                     view: { x: viewX, y: viewY, zoom: zoom },
-                    refZoom: refZoom
+                    refZoom: refZoom,
+                    refWidth: refWidth
                 },
                 cursor: myPointer || {}
             })
@@ -1188,6 +1207,7 @@
         strokes = remoteStrokes.filter(s => !stillDeleted.has(s.id)).concat(drawnMeanwhile);
         syncedIds = remoteIds;
         if (remote.refZoom > 0) refZoom = remote.refZoom;
+        if (remote.refWidth > 0) refWidth = remote.refWidth;
         updateZoomInfo();
         redraw();
     }
@@ -1216,6 +1236,7 @@
                 syncedIds.add(s.id);
             });
             if (initialData.refZoom > 0) refZoom = initialData.refZoom;
+            if (initialData.refWidth > 0) refWidth = initialData.refWidth;
             if (initialData.view) {
                 viewX = initialData.view.x || 0;
                 viewY = initialData.view.y || 0;
@@ -1227,6 +1248,9 @@
 
     // ----- Init -----
     loadData();
+    // On reprend l'épaisseur du premier trait, sinon 3 px à l'écran.
+    penWidth = referenceWidth() || DEFAULT_PEN / zoom;
+    updateZoomInfo();
     resizeCanvas();
     if (isLoggedIn) loop();
 
@@ -1241,7 +1265,8 @@
                 deleted: deletedIds,
                 undeleted: undeletedIds,
                 view: { x: viewX, y: viewY, zoom: zoom },
-                refZoom: refZoom
+                refZoom: refZoom,
+                refWidth: refWidth
             }
         })], { type: 'application/json' }));
     });
