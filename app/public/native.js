@@ -60,5 +60,48 @@
         });
     }
 
+    // Notifications push : uniquement connecté, notifications activées dans « Mon compte »
+    // et si le serveur sait envoyer vers cette plateforme (balise posée par base.html.twig).
+    var push = P.PushNotifications;
+    var pushMeta = document.querySelector('meta[name="tb-push"]');
+    if (push && pushMeta && pushMeta.content.split(' ').indexOf(platform) !== -1) {
+        push.addListener('registration', function (token) {
+            // Une fois par compte et par session de l'app (changement de compte → réenregistrement).
+            var key = pushMeta.dataset.user + ':' + token.value;
+            if (sessionStorage.getItem('tb-push-token') === key) return;
+            fetch('/push/register', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ platform: platform, token: token.value })
+            }).then(function (r) {
+                if (r.ok) sessionStorage.setItem('tb-push-token', key);
+            }).catch(function () {});
+        });
+
+        // Toucher une notification ouvre la note ou la checklist concernée.
+        push.addListener('pushNotificationActionPerformed', function (action) {
+            var url = action.notification && action.notification.data && action.notification.data.url;
+            if (typeof url === 'string' && url.charAt(0) === '/' && url.charAt(1) !== '/') {
+                window.location.href = url;
+            }
+        });
+
+        if (platform === 'android') {
+            push.createChannel({
+                id: 'gribouillon', name: 'Notes et checklists partagées',
+                description: 'Invitations, modifications et éléments cochés', importance: 4
+            }).catch(function () {});
+        }
+
+        push.checkPermissions().then(function (status) {
+            if (status.receive === 'granted') return status;
+            if (status.receive === 'denied') return null;
+            return push.requestPermissions();
+        }).then(function (status) {
+            if (status && status.receive === 'granted') return push.register();
+        }).catch(function () {});
+    }
+
     if (P.SplashScreen) P.SplashScreen.hide().catch(function () {});
 })();

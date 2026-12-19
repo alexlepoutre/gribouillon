@@ -39,6 +39,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $lastLoginAt = null;
 
+    /** Notifications push (apps iOS / Android) activées. */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $notificationsEnabled = true;
+
     #[ORM\OneToMany(targetEntity: Note::class, mappedBy: 'owner', orphanRemoval: true)]
     #[ORM\OrderBy(['updatedAt' => 'DESC'])]
     private Collection $notes;
@@ -62,6 +66,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function getLastLoginAt(): ?\DateTimeImmutable
     {
         return $this->lastLoginAt;
+    }
+
+    public function isNotificationsEnabled(): bool
+    {
+        return $this->notificationsEnabled;
+    }
+
+    public function setNotificationsEnabled(bool $enabled): static
+    {
+        $this->notificationsEnabled = $enabled;
+
+        return $this;
     }
 
     public function setLastLoginAt(?\DateTimeImmutable $lastLoginAt): static

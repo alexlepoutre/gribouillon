@@ -7,3 +7,6 @@ android/keystore.properties
 android/app/release/
 ios/App/build/
 icons/
+
+# Firebase (notifications Android)
+android/app/google-services.json

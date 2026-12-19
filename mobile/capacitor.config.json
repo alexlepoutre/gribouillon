@@ -7,7 +7,10 @@
   "server": {
     "url": "https://gribouillon.fr/dashboard",
     "errorPath": "offline.html",
-    "allowNavigation": ["gribouillon.fr", "www.gribouillon.fr"]
+    "allowNavigation": [
+      "gribouillon.fr",
+      "www.gribouillon.fr"
+    ]
   },
   "ios": {
     "contentInset": "always",
@@ -25,6 +28,12 @@
     },
     "SystemBars": {
       "insetsHandling": "native"
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "sound",
+        "alert"
+      ]
     }
   }
 }

@@ -5,6 +5,8 @@ namespace App\Controller;
 use App\Entity\Checklist;
 use App\Entity\ChecklistAccess;
 use App\Entity\ChecklistItem;
+use App\Push\PushMessage;
+use App\Push\PushNotifier;
 use App\Repository\ChecklistAccessRepository;
 use App\Repository\ChecklistRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -104,7 +106,7 @@ class ChecklistController extends AbstractController
     }
 
     #[Route('/c/{token}/item/add', name: 'app_checklist_item_add', requirements: ['token' => '[a-f0-9]{32,64}'], methods: ['POST'])]
-    public function addItem(string $token, Request $request, ChecklistRepository $repository, EntityManagerInterface $em): JsonResponse
+    public function addItem(string $token, Request $request, ChecklistRepository $repository, EntityManagerInterface $em, ChecklistAccessRepository $accesses, PushNotifier $push): JsonResponse
     {
         $checklist = $repository->findOneBy(['shareToken' => $token])
             ?? throw $this->createNotFoundException();
@@ -136,11 +138,13 @@ class ChecklistController extends AbstractController
         $em->persist($item);
         $em->flush();
 
+        $this->notifyParticipants($checklist, sprintf('%s a ajouté « %s »', $name, $label), $accesses, $push);
+
         return $this->json(['status' => 'ok'] + $this->serializeChecklist($checklist));
     }
 
     #[Route('/c/{token}/item/{id}/check', name: 'app_checklist_item_check', requirements: ['token' => '[a-f0-9]{32,64}'], methods: ['POST'])]
-    public function checkItem(string $token, int $id, Request $request, ChecklistRepository $repository, EntityManagerInterface $em): JsonResponse
+    public function checkItem(string $token, int $id, Request $request, ChecklistRepository $repository, EntityManagerInterface $em, ChecklistAccessRepository $accesses, PushNotifier $push): JsonResponse
     {
         $checklist = $repository->findOneBy(['shareToken' => $token])
             ?? throw $this->createNotFoundException();
@@ -166,6 +170,10 @@ class ChecklistController extends AbstractController
         }
 
         $em->flush();
+
+        if ($checked) {
+            $this->notifyParticipants($checklist, sprintf('%s a coché « %s »', $name, $item->getLabel()), $accesses, $push);
+        }
 
         return $this->json(['status' => 'ok'] + $this->serializeChecklist($checklist));
     }
@@ -450,6 +458,26 @@ class ChecklistController extends AbstractController
         ));
         usort($children, [self::class, 'compareItems']);
         return $children;
+    }
+
+    /**
+     * Prévient le propriétaire et les membres qui ont ouvert la checklist, sauf
+     * l'auteur s'il est connecté — au plus une fois toutes les 5 minutes par checklist.
+     */
+    private function notifyParticipants(Checklist $checklist, string $body, ChecklistAccessRepository $accesses, PushNotifier $push): void
+    {
+        $recipients = [$checklist->getOwner()];
+        foreach ($accesses->findBy(['checklist' => $checklist]) as $access) {
+            $recipients[] = $access->getUser();
+        }
+
+        $actor = $this->getUser();
+        $push->notify($recipients, new PushMessage(
+            (string) $checklist->getTitle(),
+            $body,
+            '/c/'.$checklist->getShareToken(),
+            'checklist-'.$checklist->getId(),
+        ), $actor instanceof \App\Entity\User ? $actor : null, 300);
     }
 
     private function validateName(string $name): ?string

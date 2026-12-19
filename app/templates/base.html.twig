@@ -12,6 +12,7 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#ffffff">
     {# Pont vers les fonctions natives : sans effet dans un navigateur classique. #}
+    {% if app.user and app.user.notificationsEnabled %}<meta name="tb-push" content="{{ push_platforms() }}" data-user="{{ app.user.id }}">{% endif %}
     <script src="/native.js" defer></script>
     <style>
         :root {

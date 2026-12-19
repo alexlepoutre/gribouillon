@@ -67,6 +67,28 @@ class NotePresence
         return $others;
     }
 
+    /**
+     * Identifiants des utilisateurs qui ont la note ouverte en ce moment :
+     * inutile de leur envoyer une notification, ils voient déjà le changement.
+     *
+     * @return int[]
+     */
+    public function viewerIds(Note $note): array
+    {
+        $item = $this->cache->getItem($this->key($note));
+        $viewers = $item->isHit() && is_array($item->get()) ? $item->get() : [];
+        $now = time();
+
+        $ids = [];
+        foreach ($viewers as $id => $viewer) {
+            if (is_array($viewer) && ($now - ($viewer['ts'] ?? 0)) < self::TIMEOUT_SECONDS) {
+                $ids[] = (int) $id;
+            }
+        }
+
+        return $ids;
+    }
+
     private function key(Note $note): string
     {
         return 'note_presence_' . $note->getId();

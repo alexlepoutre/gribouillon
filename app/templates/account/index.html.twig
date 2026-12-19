@@ -93,6 +93,22 @@
     </section>
 
     <section class="card">
+        <h2>Notifications</h2>
+        <p>Dans l’app iPhone, iPad ou Android : invitation sur une note, modification d’une note partagée,
+        élément ajouté ou coché dans une de vos checklists.</p>
+        <form method="post" action="{{ path('app_account_notifications') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('account_notifications') }}">
+            <input type="hidden" name="enabled" value="{{ app.user.notificationsEnabled ? '0' : '1' }}">
+            <button type="submit" class="btn {{ app.user.notificationsEnabled ? '' : 'btn-primary' }}">
+                {{ app.user.notificationsEnabled ? 'Désactiver les notifications' : 'Activer les notifications' }}
+            </button>
+            <span style="margin-left:0.6rem;font-size:0.85rem;color:var(--text-muted);">
+                Actuellement : <strong>{{ app.user.notificationsEnabled ? 'activées' : 'désactivées' }}</strong>
+            </span>
+        </form>
+    </section>
+
+    <section class="card">
         <h2>Mes données</h2>
         <p>Téléchargez une copie de votre compte, de vos notes et de vos checklists (format JSON).</p>
         <a href="{{ path('app_account_export') }}" class="btn">Exporter mes données</a>

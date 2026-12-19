@@ -13,3 +13,7 @@
 /.env.local.php
 .phpunit.result.cache
 ###< local ###
+
+###> push ###
+/config/push/
+###< push ###

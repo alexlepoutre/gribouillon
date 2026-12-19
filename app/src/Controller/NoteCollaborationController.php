@@ -6,6 +6,8 @@ use App\Entity\Note;
 use App\Entity\NoteShare;
 use App\Entity\User;
 use App\Repository\NoteShareRepository;
+use App\Push\PushMessage;
+use App\Push\PushNotifier;
 use App\Repository\UserRepository;
 use App\Service\NoteInvitationMailer;
 use App\Service\NoteMerger;
@@ -64,6 +66,7 @@ class NoteCollaborationController extends AbstractController
         NoteShareRepository $shares,
         EntityManagerInterface $em,
         NoteInvitationMailer $mailer,
+        PushNotifier $push,
     ): JsonResponse {
         $this->denyUnlessOwner($note);
 
@@ -100,6 +103,15 @@ class NoteCollaborationController extends AbstractController
 
         $link = $this->inviteUrl($share);
         $sent = $alreadyInvited ? false : $mailer->send($share, $link);
+
+        if ($invitedUser !== null && !$alreadyInvited) {
+            $push->notify([$invitedUser], new PushMessage(
+                'Nouvelle note partagée',
+                sprintf('%s vous a invité sur « %s »', $this->getUser()->getDisplayName(), $note->getTitle()),
+                '/note/'.$note->getId(),
+                'note-'.$note->getId(),
+            ));
+        }
 
         return $this->json([
             'status' => 'ok',
@@ -206,6 +218,7 @@ class NoteCollaborationController extends AbstractController
         NoteMerger $merger,
         NotePresence $presence,
         EntityManagerInterface $em,
+        PushNotifier $push,
     ): JsonResponse {
         $user = $this->getUser();
         if (!$user instanceof User) {
@@ -237,6 +250,7 @@ class NoteCollaborationController extends AbstractController
 
         if ($changed) {
             $note->bumpVersion();
+            $this->notifyCollaborators($note, $user, $presence, $push);
         }
 
         $this->touchLastSeen($note, $user);
@@ -271,6 +285,31 @@ class NoteCollaborationController extends AbstractController
         }
 
         return $this->json($payload);
+    }
+
+    /**
+     * Prévient les autres participants qu'une note partagée a bougé — sauf ceux qui
+     * l'ont ouverte en ce moment — au plus une fois toutes les 10 minutes par note.
+     */
+    private function notifyCollaborators(Note $note, User $author, NotePresence $presence, PushNotifier $push): void
+    {
+        if (!$note->isShared()) {
+            return;
+        }
+
+        $viewing = array_flip($presence->viewerIds($note));
+        $recipients = [$note->getOwner()];
+        foreach ($note->getAcceptedShares() as $share) {
+            $recipients[] = $share->getUser();
+        }
+        $recipients = array_filter($recipients, static fn (?User $u) => $u !== null && !isset($viewing[$u->getId()]));
+
+        $push->notify($recipients, new PushMessage(
+            $note->getTitle() ?: 'Note partagée',
+            sprintf('%s a modifié %s', $author->getDisplayName(), $note->getType() === 'canvas' ? 'le tableau' : 'la note'),
+            '/note/'.$note->getId(),
+            'note-'.$note->getId(),
+        ), $author, 600);
     }
 
     private function syncText(Note $note, array $data, NoteMerger $merger, bool $upToDate): bool

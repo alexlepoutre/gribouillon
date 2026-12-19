@@ -16,6 +16,7 @@
         <li><strong>Compte</strong> : adresse email, nom affiché, mot de passe (stocké uniquement sous forme chiffrée irréversible), dates d’inscription et de dernière connexion.</li>
         <li><strong>Contenus</strong> : les notes, dessins et checklists que vous créez, ainsi que le prénom saisi lorsque vous participez à une checklist partagée.</li>
         <li><strong>Partages</strong> : adresses email des personnes que vous invitez sur une note.</li>
+        <li><strong>Notifications</strong> (apps iOS et Android, si vous les autorisez) : un identifiant technique de l’appareil fourni par Apple ou Google, supprimé à la déconnexion ou à la suppression du compte. Vous pouvez les couper à tout moment dans « Mon compte » ou les réglages du téléphone.</li>
         <li><strong>Données techniques</strong> : journaux serveur (adresse IP, date, page demandée) conservés pour la sécurité et le diagnostic.</li>
     </ul>
 
@@ -35,7 +36,10 @@
     <h2>Destinataires et hébergement</h2>
     <p>Les données ne sont accessibles qu’à l’éditeur et aux personnes avec qui vous partagez
     vos contenus. Elles sont hébergées en France chez OVHcloud et ne sont pas transférées hors
-    de l’Union européenne.</p>
+    de l’Union européenne. Seule exception, si vous activez les notifications dans l’app : leur
+    texte (titre de la note ou de la checklist, nom de l’auteur de la modification) transite par
+    le service de notifications d’Apple (APNs) ou de Google (Firebase Cloud Messaging) pour
+    être affiché sur votre téléphone.</p>
 
     <h2>Durée de conservation</h2>
     <p>Vos données sont conservées tant que votre compte existe. Vous pouvez supprimer votre compte à

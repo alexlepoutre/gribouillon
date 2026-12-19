@@ -90,6 +90,24 @@ class AccountController extends AbstractController
         return $this->redirectToRoute('app_account');
     }
 
+    #[Route('/compte/notifications', name: 'app_account_notifications', methods: ['POST'])]
+    public function notifications(Request $request, EntityManagerInterface $em): Response
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->redirectToRoute('app_login');
+        }
+        if (!$this->isCsrfTokenValid('account_notifications', (string) $request->request->get('_token'))) {
+            return $this->fail('Session expirée, merci de réessayer.');
+        }
+
+        $user->setNotificationsEnabled($request->request->getBoolean('enabled'));
+        $em->flush();
+        $this->addFlash('success', $user->isNotificationsEnabled() ? 'Notifications activées.' : 'Notifications désactivées.');
+
+        return $this->redirectToRoute('app_account');
+    }
+
     /** Droit à la portabilité (RGPD art. 20) : toutes les données du compte en JSON. */
     #[Route('/compte/export', name: 'app_account_export', methods: ['GET'])]
     public function export(): Response
