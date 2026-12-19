@@ -2,73 +2,345 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Gribouillon</title>
     <style>
-        :root { --bg: #fffdf9; --text: #26241f; --muted: #6b665c; --accent: #d6336c; }
-        @media (prefers-color-scheme: dark) { :root { --bg: #1c1b18; --text: #f3efe6; --muted: #a8a294; } }
-        * { box-sizing: border-box; margin: 0; }
+        :root {
+            --bg: #f8fafc; --card: #fff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0;
+            --primary: #4f46e5; --warn-bg: #fef3c7; --warn: #92400e; --ok-bg: #dcfce7; --ok: #166534;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root { --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8; --border: #334155;
+                    --warn-bg: #451a03; --warn: #fcd34d; --ok-bg: #052e16; --ok: #86efac; }
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { background: var(--bg); color: var(--text); }
         body {
-            min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
-            gap: 1rem; padding: 2rem; text-align: center; background: var(--bg); color: var(--text);
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+            -webkit-tap-highlight-color: transparent;
         }
-        img { width: 88px; height: 88px; }
-        h1 { font-size: 1.35rem; }
-        p { color: var(--muted); max-width: 22rem; line-height: 1.5; }
-        button {
-            margin-top: 0.5rem; padding: 0.8rem 1.6rem; border: 0; border-radius: 999px;
-            background: var(--accent); color: #fff; font-size: 1rem; font-weight: 600;
-        }
-        #status { font-size: 0.85rem; min-height: 1.2em; }
+        button { font: inherit; border: 0; cursor: pointer; }
+
+        /* Écran sans contenu enregistré */
+        .empty { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+                 gap: 1rem; padding: 2rem; text-align: center; }
+        .empty img { width: 88px; height: 88px; }
+        .empty h1 { font-size: 1.35rem; }
+        .empty p { color: var(--muted); max-width: 22rem; line-height: 1.5; }
+        .btn { padding: 0.75rem 1.5rem; border-radius: 999px; background: var(--primary); color: #fff; font-weight: 600; }
         #code { font-size: 0.75rem; opacity: 0.6; font-family: ui-monospace, monospace; }
+
+        /* Bandeau d'état */
+        .banner { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 0.6rem;
+                  padding: 0.6rem 1rem; background: var(--warn-bg); color: var(--warn); font-size: 0.85rem; }
+        .banner.online { background: var(--ok-bg); color: var(--ok); }
+        .banner span { flex: 1; line-height: 1.3; }
+        .banner button { padding: 0.35rem 0.8rem; border-radius: 999px; background: currentColor; }
+        .banner button b { color: var(--bg); font-weight: 600; }
+
+        header { display: flex; align-items: center; gap: 0.6rem; padding: 1rem 1rem 0.5rem; }
+        header h1 { font-size: 1.25rem; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .back { background: none; color: var(--primary); font-size: 1rem; padding: 0.3rem 0; }
+        main { padding: 0 1rem 2rem; }
+        h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 1.2rem 0 0.5rem; }
+        .meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.8rem; }
+
+        .list { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+        .row { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.85rem 1rem; text-align: left;
+               background: none; color: var(--text); border-bottom: 1px solid var(--border); }
+        .row:last-child { border-bottom: 0; }
+        .row .icon { font-size: 1.2rem; width: 1.5rem; text-align: center; }
+        .row .label { flex: 1; min-width: 0; }
+        .row .label strong { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .row .label small { color: var(--muted); font-size: 0.78rem; }
+        .chev { color: var(--muted); }
+
+        .item { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
+        .item:last-child { border-bottom: 0; }
+        .item.child { padding-left: 2.6rem; }
+        .item input { width: 1.3rem; height: 1.3rem; margin-top: 0.05rem; accent-color: var(--primary); flex-shrink: 0; }
+        .item .body { flex: 1; min-width: 0; }
+        .item label { display: block; line-height: 1.35; }
+        .item.done label { color: var(--muted); text-decoration: line-through; }
+        .item small { display: block; font-size: 0.75rem; color: var(--muted); margin-top: 0.1rem; }
+        .pending { color: var(--warn); }
+
+        .text { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem;
+                white-space: pre-wrap; line-height: 1.55; word-wrap: break-word; user-select: text; -webkit-user-select: text; }
+        canvas { display: block; width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 12px; touch-action: pan-y; }
+        .hint { color: var(--muted); font-size: 0.85rem; margin-top: 0.6rem; }
     </style>
 </head>
 <body>
-    <img src="logo.svg" alt="">
-    <h1 id="title">Connexion impossible</h1>
-    <p id="message">Gribouillon n’arrive pas à joindre gribouillon.fr. Nouvelle tentative automatique…</p>
-    <button type="button" id="retry">Réessayer</button>
-    <p id="status"></p>
-    <p id="code"></p>
+    <div id="app"></div>
     <script>
+    (function () {
+        'use strict';
         var TARGET = 'https://gribouillon.fr/dashboard';
+        var Cap = window.Capacitor;
+        var P = (Cap && Cap.Plugins) || {};
+        var store = P.Preferences;
+        var app = document.getElementById('app');
         var params = new URLSearchParams(location.search);
         var code = params.get('code');
-        if (params.get('offline') === '1' || (!code && navigator.onLine === false)) {
-            document.getElementById('title').textContent = 'Pas de connexion';
-            document.getElementById('message').textContent =
-                'Gribouillon a besoin d’Internet pour synchroniser vos notes et checklists. Reconnexion automatique dès que le réseau revient.';
-        }
-        if (code) document.getElementById('code').textContent = 'Code : ' + code;
+        var noNetwork = params.get('offline') === '1' || (!code && navigator.onLine === false);
+        var snapshot = null, queue = [], online = false;
 
-        var status = document.getElementById('status');
-        var attempt = 0;
-        var timer = null;
+        function el(tag, attrs, children) {
+            var node = document.createElement(tag);
+            Object.keys(attrs || {}).forEach(function (k) {
+                if (k === 'text') node.textContent = attrs[k];
+                else if (k === 'class') node.className = attrs[k];
+                else if (k.slice(0, 2) === 'on') node.addEventListener(k.slice(2), attrs[k]);
+                else node.setAttribute(k, attrs[k]);
+            });
+            (children || []).forEach(function (c) { if (c) node.appendChild(c); });
+            return node;
+        }
+
+        function ago(iso) {
+            if (!iso) return '';
+            var d = new Date(iso), min = Math.round((Date.now() - d) / 60000);
+            if (min < 1) return 'à l’instant';
+            if (min < 60) return 'il y a ' + min + ' min';
+            if (min < 1440) return 'il y a ' + Math.round(min / 60) + ' h';
+            return 'le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+        }
 
         function go() { window.location.replace(TARGET); }
 
-        // On vérifie que le serveur répond avant de quitter cette page, pour ne pas boucler.
+        // ----- Bandeau : état de la connexion -----
+        function banner() {
+            var pending = queue.length;
+            var text = online
+                ? 'Connexion rétablie' + (pending ? ' — ' + pending + ' modification(s) à envoyer' : '')
+                : 'Hors ligne' + (snapshot ? ' · contenus du ' + new Date(snapshot.generatedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+                  + (pending ? ' · ' + pending + ' modification(s) en attente' : '');
+            return el('div', { class: 'banner' + (online ? ' online' : '') }, [
+                el('span', { text: text }),
+                el('button', { onclick: go }, [el('b', { text: online ? 'Reprendre' : 'Réessayer' })])
+            ]);
+        }
+
+        // ----- Vues -----
+        function render() {
+            window.scrollTo(0, 0);
+            app.textContent = '';
+            if (!snapshot) return renderEmpty();
+            var hash = location.hash.slice(1).split('/');
+            if (hash[0] === 'c') return renderChecklist(decodeURIComponent(hash[1] || ''));
+            if (hash[0] === 'n') return renderNote(Number(hash[1]));
+            renderHome();
+        }
+
+        function renderEmpty() {
+            app.appendChild(el('div', { class: 'empty' }, [
+                el('img', { src: 'logo.svg', alt: '' }),
+                el('h1', { text: noNetwork ? 'Pas de connexion' : 'Connexion impossible' }),
+                el('p', { text: noNetwork
+                    ? 'Gribouillon a besoin d’Internet pour la première synchronisation. Reconnexion automatique dès que le réseau revient.'
+                    : 'Gribouillon n’arrive pas à joindre gribouillon.fr. Nouvelle tentative automatique…' }),
+                el('button', { class: 'btn', text: 'Réessayer', onclick: go }),
+                el('p', { id: 'status' }),
+                code ? el('p', { id: 'code', text: 'Code : ' + code }) : null
+            ]));
+        }
+
+        function renderHome() {
+            app.appendChild(banner());
+            app.appendChild(el('header', {}, [el('h1', { text: 'Mes contenus hors ligne' })]));
+            var main = el('main');
+            var lists = snapshot.checklists || [], notes = snapshot.notes || [];
+
+            if (lists.length) {
+                main.appendChild(el('h2', { text: 'Checklists' }));
+                main.appendChild(el('div', { class: 'list' }, lists.map(function (c) {
+                    var open = c.items.filter(function (i) { return !i.checked; }).length;
+                    return row('☑︎', c.title, open + ' à faire · ' + (c.shared ? 'partagée · ' : '') + ago(c.updatedAt), '#c/' + encodeURIComponent(c.token));
+                })));
+            }
+            if (notes.length) {
+                main.appendChild(el('h2', { text: 'Notes' }));
+                main.appendChild(el('div', { class: 'list' }, notes.map(function (n) {
+                    return row(n.type === 'canvas' ? '✎' : '¶', n.title, (n.shared ? 'partagée · ' : '') + ago(n.updatedAt), '#n/' + n.id);
+                })));
+            }
+            if (!lists.length && !notes.length) {
+                main.appendChild(el('p', { class: 'hint', text: 'Aucun contenu enregistré pour l’instant.' }));
+            }
+            main.appendChild(el('p', { class: 'hint', text: 'Les checklists se cochent hors ligne : les changements sont envoyés au retour du réseau. Les notes sont en lecture seule.' }));
+            app.appendChild(main);
+        }
+
+        function row(icon, title, sub, href) {
+            return el('button', { class: 'row', onclick: function () { location.hash = href; } }, [
+                el('span', { class: 'icon', text: icon }),
+                el('span', { class: 'label' }, [el('strong', { text: title || 'Sans titre' }), el('small', { text: sub })]),
+                el('span', { class: 'chev', text: '›' })
+            ]);
+        }
+
+        function header(title) {
+            return el('header', {}, [
+                el('button', { class: 'back', text: '‹ Retour', onclick: function () { history.back(); } }),
+                el('h1', { text: title || 'Sans titre' })
+            ]);
+        }
+
+        function renderChecklist(token) {
+            var list = (snapshot.checklists || []).filter(function (c) { return c.token === token; })[0];
+            if (!list) { location.hash = ''; return; }
+            app.appendChild(banner());
+            app.appendChild(header(list.title));
+            var main = el('main');
+            main.appendChild(el('p', { class: 'meta', text: 'Mise à jour ' + ago(list.updatedAt) }));
+            if (!list.items.length) main.appendChild(el('p', { class: 'hint', text: 'Checklist vide.' }));
+            else main.appendChild(el('div', { class: 'list' }, list.items.map(function (item) {
+                var id = 'i' + item.id;
+                var isPending = queue.some(function (a) { return a.token === token && a.id === item.id; });
+                var box = el('input', { type: 'checkbox', id: id, onchange: function () { toggle(list, item, box.checked); } });
+                box.checked = item.checked;
+                var sub = item.checked && item.checkedBy ? 'Coché par ' + item.checkedBy : (item.assignedTo ? 'Pour ' + item.assignedTo : '');
+                return el('div', { class: 'item' + (item.parentId ? ' child' : '') + (item.checked ? ' done' : '') }, [
+                    box,
+                    el('div', { class: 'body' }, [
+                        el('label', { for: id, text: item.label }),
+                        sub || isPending ? el('small', { class: isPending ? 'pending' : '', text: isPending ? 'En attente d’envoi' : sub }) : null
+                    ])
+                ]);
+            })));
+            app.appendChild(main);
+        }
+
+        function toggle(list, item, checked) {
+            item.checked = checked;
+            item.checkedBy = checked ? snapshot.name : null;
+            // Deux changements sur le même élément s'annulent : seul le dernier compte.
+            queue = queue.filter(function (a) { return !(a.token === list.token && a.id === item.id); });
+            queue.push({ token: list.token, id: item.id, checked: checked, name: snapshot.name || 'Moi' });
+            if (P.Haptics) P.Haptics.impact({ style: checked ? 'MEDIUM' : 'LIGHT' }).catch(function () {});
+            save();
+            render();
+        }
+
+        function save() {
+            if (!store) return;
+            store.set({ key: 'tb-offline-snapshot', value: JSON.stringify(snapshot) }).catch(function () {});
+            store.set({ key: 'tb-offline-queue', value: JSON.stringify(queue) }).catch(function () {});
+        }
+
+        function renderNote(id) {
+            var note = (snapshot.notes || []).filter(function (n) { return n.id === id; })[0];
+            if (!note) { location.hash = ''; return; }
+            app.appendChild(banner());
+            app.appendChild(header(note.title));
+            var main = el('main');
+            main.appendChild(el('p', { class: 'meta', text: 'Mise à jour ' + ago(note.updatedAt) + ' · lecture seule' }));
+            if (note.type !== 'canvas') {
+                main.appendChild(el('div', { class: 'text', text: note.text || 'Note vide.' }));
+            } else if (!note.strokes) {
+                main.appendChild(el('p', { class: 'hint', text: 'Ce dessin est trop volumineux pour être consulté hors ligne.' }));
+            } else if (!note.strokes.length) {
+                main.appendChild(el('p', { class: 'hint', text: 'Tableau vide.' }));
+            } else {
+                var canvas = el('canvas');
+                main.appendChild(canvas);
+                app.appendChild(main);
+                drawCanvas(canvas, note.strokes);
+                return;
+            }
+            app.appendChild(main);
+        }
+
+        // Dessin entier, recadré dans la largeur de l'écran. Trait : [couleur, largeur, gomme, [x, y, pression…]].
+        function drawCanvas(canvas, strokes) {
+            var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            strokes.forEach(function (s) {
+                if (s[2]) return;
+                for (var i = 0; i < s[3].length; i += 3) {
+                    minX = Math.min(minX, s[3][i]); maxX = Math.max(maxX, s[3][i]);
+                    minY = Math.min(minY, s[3][i + 1]); maxY = Math.max(maxY, s[3][i + 1]);
+                }
+            });
+            if (minX === Infinity) return;
+            var pad = 20, w = Math.max(maxX - minX, 1) + 2 * pad, h = Math.max(maxY - minY, 1) + 2 * pad;
+            var cssW = canvas.clientWidth || window.innerWidth - 32;
+            var scale = cssW / w;
+            var cssH = Math.min(h * scale, window.innerHeight * 3);
+            scale = Math.min(scale, cssH / h);
+            var dpr = window.devicePixelRatio || 1;
+            canvas.style.height = cssH + 'px';
+            canvas.width = Math.round(cssW * dpr);
+            canvas.height = Math.round(cssH * dpr);
+            var ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * (cssW - w * scale) / 2 + dpr * scale * (pad - minX), dpr * scale * (pad - minY));
+            ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            strokes.forEach(function (s) {
+                var pts = s[3];
+                ctx.globalCompositeOperation = s[2] ? 'destination-out' : 'source-over';
+                ctx.strokeStyle = s[0];
+                for (var i = 3; i < pts.length; i += 3) {
+                    // Comme sur le site : jamais moins d'un pixel à l'écran.
+                    ctx.lineWidth = Math.max(1 / scale, s[1] * (pts[i + 2] || 0.5));
+                    ctx.beginPath();
+                    ctx.moveTo(pts[i - 3], pts[i - 2]);
+                    ctx.lineTo(pts[i], pts[i + 1]);
+                    ctx.stroke();
+                }
+            });
+        }
+
+        // ----- Retour du réseau -----
+        var attempt = 0, timer = null;
         function probe() {
             clearTimeout(timer);
             attempt++;
-            status.textContent = 'Vérification…';
+            var status = document.getElementById('status');
+            if (status) status.textContent = 'Vérification…';
             var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
             var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
             fetch('https://gribouillon.fr/login', { mode: 'no-cors', cache: 'no-store', signal: ctrl && ctrl.signal })
-                .then(function () { clearTimeout(t); status.textContent = 'Connexion rétablie'; go(); })
+                .then(function () {
+                    clearTimeout(t);
+                    online = true;
+                    // Sur l'accueil (ou sans contenu), on repart en ligne tout de suite ; dans
+                    // une checklist ou une note, on laisse la personne finir et choisir.
+                    if (!snapshot || !location.hash || location.hash === '#') return go();
+                    render();
+                })
                 .catch(function () {
                     clearTimeout(t);
                     var delay = Math.min(30, 2 * attempt);
-                    status.textContent = 'Nouvelle tentative dans ' + delay + ' s';
+                    var s = document.getElementById('status');
+                    if (s) s.textContent = 'Nouvelle tentative dans ' + delay + ' s';
                     timer = setTimeout(probe, delay * 1000);
                 });
         }
 
-        document.getElementById('retry').addEventListener('click', go);
+        window.addEventListener('hashchange', render);
         window.addEventListener('online', probe);
         document.addEventListener('visibilitychange', function () { if (!document.hidden) probe(); });
-        timer = setTimeout(probe, 1500);
+        if (P.App) {
+            P.App.addListener('backButton', function () {
+                if (location.hash && location.hash !== '#') history.back(); else P.App.exitApp();
+            });
+        }
+
+        function start() {
+            render();
+            timer = setTimeout(probe, 1500);
+        }
+
+        if (!store) return start();
+        Promise.all([store.get({ key: 'tb-offline-snapshot' }), store.get({ key: 'tb-offline-queue' })])
+            .then(function (r) {
+                try { snapshot = r[0].value ? JSON.parse(r[0].value) : null; } catch (e) {}
+                try { queue = r[1].value ? JSON.parse(r[1].value) : []; } catch (e) {}
+            })
+            .catch(function () {})
+            .then(start);
+    })();
     </script>
 </body>
 </html>
